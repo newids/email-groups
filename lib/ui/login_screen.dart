@@ -37,11 +37,12 @@ class _LoginScreenState extends State<LoginScreen> {
     final auth = session.auth;
 
     final String? unavailable = !auth.isSupported
-        ? 'Google 로그인은 Android와 iOS 앱에서 지원합니다.'
+        ? '이 기기에서는 Google 로그인을 지원하지 않습니다.'
         : !auth.isConfigured
         ? '이 빌드에는 Google 클라이언트 ID가 들어 있지 않습니다. '
               'docs/GMAIL_SETUP.md를 참고해 다시 빌드해 주세요.'
         : null;
+    final waitingForBrowser = _busy && auth.canCancelSignIn;
 
     return Scaffold(
       body: SafeArea(
@@ -80,16 +81,29 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: _busy ? null : session.useSampleData,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text('샘플 데이터로 둘러보기'),
+                  if (waitingForBrowser)
+                    OutlinedButton(
+                      onPressed: auth.cancelSignIn,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('로그인 취소'),
+                      ),
+                    )
+                  else
+                    OutlinedButton(
+                      onPressed: _busy ? null : session.useSampleData,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('샘플 데이터로 둘러보기'),
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 16),
                   Text(
-                    _error ?? unavailable ?? '메일은 이 기기에만 저장하며 다른 서버로 보내지 않습니다.',
+                    _error ??
+                        unavailable ??
+                        (waitingForBrowser
+                            ? '브라우저에서 로그인을 끝내면 이 화면이 바뀝니다.'
+                            : '메일은 이 기기에만 저장하며 다른 서버로 보내지 않습니다.'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: _error != null

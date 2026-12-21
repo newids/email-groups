@@ -6,23 +6,23 @@ import '../data/fake_mail_source.dart';
 import '../data/gmail/gmail_api.dart';
 import '../data/gmail/gmail_source.dart';
 import '../data/mail_repository.dart';
-import 'google_auth.dart';
+import 'auth_provider.dart';
 
 /// 어느 계정으로 앱을 쓰고 있는지 관리한다.
 /// 계정이 정해지면 [repository]가 채워진다.
 class SessionController extends ChangeNotifier {
-  SessionController({required this.db, GoogleAuth? auth})
-    : auth = auth ?? GoogleAuth();
+  SessionController({required this.db, AuthProvider? auth})
+    : auth = auth ?? createAuthProvider();
 
   /// 시험처럼 저장소를 미리 정해 두고 시작할 때 쓴다.
   SessionController.withRepository(MailRepository repository)
     : db = repository.db,
-      auth = GoogleAuth(),
+      auth = createAuthProvider(),
       _repository = repository,
       _restoring = false;
 
   final AppDatabase db;
-  final GoogleAuth auth;
+  final AuthProvider auth;
 
   MailRepository? _repository;
   bool _restoring = true;

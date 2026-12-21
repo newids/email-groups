@@ -2,11 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../data/mail_source.dart';
+import 'auth_provider.dart';
 
-/// Google 로그인과 Gmail 접근 토큰 발급을 맡는다.
+/// Android와 iOS용 Google 로그인. Gmail 접근 토큰 발급을 맡는다.
 ///
 /// 클라이언트 ID는 빌드할 때 `--dart-define`으로 넣는다(docs/GMAIL_SETUP.md).
-class GoogleAuth {
+class GoogleAuth implements AuthProvider {
   /// 메일을 읽고 라벨을 바꾸는 데 필요한 권한. 영구 삭제 권한은 포함하지 않는다.
   static const scopes = ['https://www.googleapis.com/auth/gmail.modify'];
 
@@ -26,19 +27,25 @@ class GoogleAuth {
   Future<void>? _initialized;
 
   /// 이 기기에서 Google 로그인을 쓸 수 있는지.
+  @override
   bool get isSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
   /// 빌드에 클라이언트 ID가 들어 있는지.
+  @override
   bool get isConfigured => switch (defaultTargetPlatform) {
     TargetPlatform.android => serverClientId.isNotEmpty,
     TargetPlatform.iOS => iosClientId.isNotEmpty,
     _ => false,
   };
 
-  String? get email => _account?.email;
+  @override
+  bool get canCancelSignIn => false;
+
+  @override
+  void cancelSignIn() {}
 
   Future<void> _ensureInitialized() {
     return _initialized ??= GoogleSignIn.instance.initialize(
@@ -49,6 +56,7 @@ class GoogleAuth {
 
   /// 이전에 로그인한 계정이 있으면 화면 없이 복원한다.
   /// 로그인돼 있고 Gmail 권한도 있으면 계정 주소를, 아니면 null을 돌려준다.
+  @override
   Future<String?> restore() async {
     if (!isSupported || !isConfigured) return null;
     try {
@@ -69,6 +77,7 @@ class GoogleAuth {
 
   /// 로그인 화면을 띄우고 Gmail 권한을 요청한다. 계정 주소를 돌려준다.
   /// 사용자가 취소하면 null을 돌려준다.
+  @override
   Future<String?> signIn() async {
     await _ensureInitialized();
     try {
@@ -89,6 +98,7 @@ class GoogleAuth {
   }
 
   /// Gmail API 호출에 쓸 접근 토큰.
+  @override
   Future<String> accessToken({bool forceRefresh = false}) async {
     final account = _account;
     if (account == null) throw const AuthRequiredException();
@@ -114,6 +124,7 @@ class GoogleAuth {
     return authorization.accessToken;
   }
 
+  @override
   Future<void> signOut() async {
     _account = null;
     _token = null;
