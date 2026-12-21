@@ -7,12 +7,17 @@ import '../data/mail_source.dart';
 import '../domain/labels.dart';
 import '../domain/mail_message.dart';
 import 'mail_actions.dart';
+import 'pane_scope.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
 
 /// 메일 한 통의 내용을 보여준다.
 class MessageScreen extends StatefulWidget {
-  const MessageScreen({super.key, required this.message});
+  const MessageScreen({super.key, required this.message, this.onClose});
+
+  /// 지정하면 넓은 화면의 구획 안에 넣는 형태로 그리고,
+  /// 닫기 버튼을 누르거나 메일을 정리했을 때 이 함수를 부른다.
+  final VoidCallback? onClose;
 
   final Message message;
 
@@ -47,7 +52,12 @@ class _MessageScreenState extends State<MessageScreen> {
       action,
       () async => [widget.message],
     );
-    if (done) navigator.pop();
+    if (!done) return;
+    if (widget.onClose case final onClose?) {
+      onClose();
+    } else {
+      navigator.pop();
+    }
   }
 
   Future<bool> _open(Uri uri) async {
@@ -68,125 +78,136 @@ class _MessageScreenState extends State<MessageScreen> {
     final message = widget.message;
     final at = DateTime.fromMillisecondsSinceEpoch(message.receivedAt);
     final webUri = scope.repository.source.webUri(message.threadId);
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          IconButton(
-            tooltip: '보관',
-            icon: Icon(actionIcons[MailAction.archive]),
-            onPressed: () => _remove(MailAction.archive),
-          ),
-          IconButton(
-            tooltip: '삭제',
-            icon: Icon(actionIcons[MailAction.trash]),
-            onPressed: () => _remove(MailAction.trash),
-          ),
-          if (webUri != null)
-            TextButton.icon(
-              onPressed: () => _open(webUri),
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: const Text('Gmail에서 열기'),
+    final onClose = widget.onClose;
+    final appBar = AppBar(
+      primary: onClose == null,
+      automaticallyImplyLeading: onClose == null,
+      leading: onClose == null
+          ? null
+          : IconButton(
+              tooltip: '닫기',
+              icon: const Icon(Icons.close),
+              onPressed: onClose,
             ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-        children: [
-          Text(
-            message.subject,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
+      actions: [
+        IconButton(
+          tooltip: '보관',
+          icon: Icon(actionIcons[MailAction.archive]),
+          onPressed: () => _remove(MailAction.archive),
+        ),
+        IconButton(
+          tooltip: '삭제',
+          icon: Icon(actionIcons[MailAction.trash]),
+          onPressed: () => _remove(MailAction.trash),
+        ),
+        if (webUri != null)
+          TextButton.icon(
+            onPressed: () => _open(webUri),
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('Gmail에서 열기'),
+          ),
+        const SizedBox(width: 8),
+      ],
+    );
+    final body = ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      children: [
+        Text(
+          message.subject,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            SenderAvatar(
+              email: message.senderEmail,
+              name: message.senderName,
+              radius: 20,
             ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              SenderAvatar(
-                email: message.senderEmail,
-                name: message.senderName,
-                radius: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(message.senderName, style: theme.textTheme.bodyLarge),
-                    Text(
-                      message.senderEmail,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '${dayLabel(at, now)} ${timeLabel(at)}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const Divider(),
-          const SizedBox(height: 16),
-          FutureBuilder<MailBody>(
-            future: _body,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return Text('본문을 불러오지 못했습니다.\n${snapshot.error}');
-              }
-              final body = snapshot.data;
-              if (body == null) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final html = body.html;
-              if (html == null) {
-                return SelectableText(
-                  body.text,
-                  style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-                );
-              }
-              final hasImages = RegExp(
-                r'''<img\b|background(-image)?\s*:[^;"']*url\(''',
-                caseSensitive: false,
-              ).hasMatch(html);
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (hasImages && !_showImages)
-                    _ImageNotice(
-                      onShow: () => setState(() => _showImages = true),
+                  Text(message.senderName, style: theme.textTheme.bodyLarge),
+                  Text(
+                    message.senderEmail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
-                  HtmlWidget(
-                    html,
-                    // 이미지 표시 여부가 바뀌면 처음부터 다시 그린다.
-                    key: ValueKey(_showImages),
-                    factoryBuilder: () => _MailWidgetFactory(_showImages),
-                    onTapUrl: (url) {
-                      final uri = Uri.tryParse(url);
-                      if (uri == null ||
-                          !const {
-                            'http',
-                            'https',
-                            'mailto',
-                          }.contains(uri.scheme)) {
-                        return true;
-                      }
-                      return _open(uri);
-                    },
-                    textStyle: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
                   ),
                 ],
+              ),
+            ),
+            Text(
+              '${dayLabel(at, now)} ${timeLabel(at)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Divider(),
+        const SizedBox(height: 16),
+        FutureBuilder<MailBody>(
+          future: _body,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Text('본문을 불러오지 못했습니다.\n${snapshot.error}');
+            }
+            final body = snapshot.data;
+            if (body == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final html = body.html;
+            if (html == null) {
+              return SelectableText(
+                body.text,
+                style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
               );
-            },
-          ),
-        ],
-      ),
+            }
+            final hasImages = RegExp(
+              r'''<img\b|background(-image)?\s*:[^;"']*url\(''',
+              caseSensitive: false,
+            ).hasMatch(html);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasImages && !_showImages)
+                  _ImageNotice(
+                    onShow: () => setState(() => _showImages = true),
+                  ),
+                HtmlWidget(
+                  html,
+                  // 이미지 표시 여부가 바뀌면 처음부터 다시 그린다.
+                  key: ValueKey(_showImages),
+                  factoryBuilder: () => _MailWidgetFactory(_showImages),
+                  onTapUrl: (url) {
+                    final uri = Uri.tryParse(url);
+                    if (uri == null ||
+                        !const {
+                          'http',
+                          'https',
+                          'mailto',
+                        }.contains(uri.scheme)) {
+                      return true;
+                    }
+                    return _open(uri);
+                  },
+                  textStyle: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
     );
+    return onClose == null
+        ? Scaffold(appBar: appBar, body: body)
+        : PaneFrame(appBar: appBar, body: body);
   }
 }
 

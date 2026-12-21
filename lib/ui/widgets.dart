@@ -4,6 +4,7 @@ import '../data/database.dart';
 import '../domain/labels.dart';
 import 'mail_actions.dart';
 import 'message_screen.dart';
+import 'pane_scope.dart';
 import 'repository_scope.dart';
 
 /// 발신자 이름 첫 글자를 넣은 원형 표시. 색은 주소에서 정해진다.
@@ -115,21 +116,34 @@ class MessageRow extends StatelessWidget {
     final scheme = theme.colorScheme;
     final now = RepositoryScope.of(context).now();
     final at = DateTime.fromMillisecondsSinceEpoch(message.receivedAt);
+    final pane = MessageOpenScope.maybeOf(context);
+    final isOpen = pane?.openId == message.id;
     final weight = message.isUnread ? FontWeight.w700 : FontWeight.w400;
     final titleColor = message.isUnread
         ? scheme.onSurface
         : scheme.onSurfaceVariant;
 
     return Material(
-      color: selected ? scheme.secondaryContainer : Colors.transparent,
+      color: selected
+          ? scheme.secondaryContainer
+          : isOpen
+          ? scheme.surfaceContainerHigh
+          : Colors.transparent,
       child: InkWell(
         onTap:
             onTap ??
-            () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => MessageScreen(message: message),
-              ),
-            ),
+            () {
+              // 넓은 화면에서는 오른쪽 구획에, 좁은 화면에서는 새 화면으로 연다.
+              if (pane != null) {
+                pane.onOpen(message);
+              } else {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MessageScreen(message: message),
+                  ),
+                );
+              }
+            },
         onLongPress:
             onLongPress ??
             () => showMailActionSheet(

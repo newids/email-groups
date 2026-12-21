@@ -7,8 +7,15 @@ class FilterScope extends InheritedNotifier<ValueNotifier<MailFilter>> {
   const FilterScope({
     super.key,
     required ValueNotifier<MailFilter> filter,
+    this.searchFocus,
     required super.child,
   }) : super(notifier: filter);
+
+  /// 단축키로 검색란에 초점을 옮길 때 쓴다. 검색란이 하나만 보일 때만 지정한다.
+  final FocusNode? searchFocus;
+
+  static FocusNode? searchFocusOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FilterScope>()!.searchFocus;
 
   static ValueNotifier<MailFilter> of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FilterScope>()!.notifier!;
@@ -62,6 +69,7 @@ class _FilterBarState extends State<FilterBar> {
               height: 44,
               child: TextField(
                 controller: _controller,
+                focusNode: FilterScope.searchFocusOf(context),
                 textInputAction: TextInputAction.search,
                 onChanged: (text) =>
                     notifier.value = notifier.value.copyWith(query: text),
@@ -94,6 +102,7 @@ class _FilterBarState extends State<FilterBar> {
             onPressed: () => showModalBottomSheet<void>(
               context: context,
               showDragHandle: true,
+              constraints: const BoxConstraints(maxWidth: 480),
               builder: (_) => _FilterSheet(notifier: notifier),
             ),
             icon: Badge(

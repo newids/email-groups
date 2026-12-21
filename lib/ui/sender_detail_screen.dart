@@ -5,6 +5,7 @@ import '../domain/grouping.dart';
 import '../domain/labels.dart';
 import '../domain/mail_message.dart';
 import 'mail_actions.dart';
+import 'pane_scope.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
 
@@ -15,7 +16,11 @@ class SenderDetailScreen extends StatefulWidget {
     super.key,
     required this.sender,
     this.filter = const MailFilter(),
+    this.embedded = false,
   });
+
+  /// 넓은 화면의 구획 안에 넣는 형태로 그릴지.
+  final bool embedded;
 
   final SenderSummary sender;
 
@@ -70,78 +75,81 @@ class _SenderDetailScreenState extends State<SenderDetailScreen> {
             if (_selected.contains(m.id)) m,
         ];
         final selecting = selected.isNotEmpty;
+        final appBar = selecting
+            ? AppBar(
+                primary: !widget.embedded,
+                backgroundColor: scheme.surfaceContainer,
+                leading: IconButton(
+                  tooltip: '선택 해제',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(_selected.clear),
+                ),
+                title: Text('${selected.length}통 선택'),
+                actions: [
+                  for (final action in MailAction.values)
+                    IconButton(
+                      tooltip: actionLabel(action),
+                      icon: Icon(actionIcons[action]),
+                      onPressed: () => _run(action, selected),
+                    ),
+                  const SizedBox(width: 4),
+                ],
+              )
+            : AppBar(
+                primary: !widget.embedded,
+                automaticallyImplyLeading: !widget.embedded,
+                titleSpacing: widget.embedded ? 16 : 0,
+                title: Row(
+                  children: [
+                    SenderAvatar(email: sender.email, name: sender.name),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sender.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          Text(
+                            sender.addressLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  if (messages != null && messages.isNotEmpty)
+                    IconButton(
+                      tooltip: '묶음 정리',
+                      icon: const Icon(Icons.more_vert),
+                      onPressed: () => showMailActionSheet(
+                        context,
+                        title: sender.name,
+                        count: messages.length,
+                        unread: messages.where((m) => m.isUnread).length,
+                        load: () async => messages,
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                ],
+              );
+        final body = _buildBody(context, messages, now, selecting);
+        if (widget.embedded) return PaneFrame(appBar: appBar, body: body);
         return PopScope(
           canPop: !selecting,
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop) setState(_selected.clear);
           },
-          child: Scaffold(
-            appBar: selecting
-                ? AppBar(
-                    backgroundColor: scheme.surfaceContainer,
-                    leading: IconButton(
-                      tooltip: '선택 해제',
-                      icon: const Icon(Icons.close),
-                      onPressed: () => setState(_selected.clear),
-                    ),
-                    title: Text('${selected.length}통 선택'),
-                    actions: [
-                      for (final action in MailAction.values)
-                        IconButton(
-                          tooltip: actionLabel(action),
-                          icon: Icon(actionIcons[action]),
-                          onPressed: () => _run(action, selected),
-                        ),
-                      const SizedBox(width: 4),
-                    ],
-                  )
-                : AppBar(
-                    titleSpacing: 0,
-                    title: Row(
-                      children: [
-                        SenderAvatar(email: sender.email, name: sender.name),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                sender.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              Text(
-                                sender.addressLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    actions: [
-                      if (messages != null && messages.isNotEmpty)
-                        IconButton(
-                          tooltip: '묶음 정리',
-                          icon: const Icon(Icons.more_vert),
-                          onPressed: () => showMailActionSheet(
-                            context,
-                            title: sender.name,
-                            count: messages.length,
-                            unread: messages.where((m) => m.isUnread).length,
-                            load: () async => messages,
-                          ),
-                        ),
-                      const SizedBox(width: 4),
-                    ],
-                  ),
-            body: _buildBody(context, messages, now, selecting),
-          ),
+          child: Scaffold(appBar: appBar, body: body),
         );
       },
     );

@@ -18,7 +18,13 @@ const _sortLabels = {
 
 /// 받은 메일을 발신자별로 묶어 보여주는 탭.
 class SenderTab extends StatefulWidget {
-  const SenderTab({super.key});
+  const SenderTab({super.key, this.selected, this.onSelectSender});
+
+  /// 넓은 화면에서 고른 발신자.
+  final SenderSummary? selected;
+
+  /// 지정하면 발신자를 눌렀을 때 새 화면을 열지 않고 이 함수로 알린다.
+  final ValueChanged<SenderSummary>? onSelectSender;
 
   @override
   State<SenderTab> createState() => _SenderTabState();
@@ -120,7 +126,15 @@ class _SenderTabState extends State<SenderTab> {
                   separatorBuilder: (_, _) => const Divider(indent: 68),
                   itemBuilder: (context, index) {
                     final sender = senders[index];
+                    final onSelect = widget.onSelectSender;
+                    final picked = widget.selected;
                     return ListTile(
+                      selected:
+                          picked != null &&
+                          picked.email == sender.email &&
+                          picked.isDomain == sender.isDomain,
+                      selectedTileColor: scheme.secondaryContainer,
+                      selectedColor: scheme.onSecondaryContainer,
                       leading: SenderAvatar(
                         email: sender.email,
                         name: sender.name,
@@ -136,12 +150,21 @@ class _SenderTabState extends State<SenderTab> {
                               : FontWeight.w400,
                         ),
                       ),
-                      subtitle: Text(
-                        '${sender.addressLabel}\n'
-                        '${sender.count}통 · 최근 '
-                        '${shortDateLabel(sender.lastReceivedAt, now)}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sender.addressLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '${sender.count}통 · 최근 '
+                            '${shortDateLabel(sender.lastReceivedAt, now)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
                       isThreeLine: true,
                       trailing: sender.unread > 0
@@ -160,14 +183,16 @@ class _SenderTabState extends State<SenderTab> {
                             )
                             .first,
                       ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => SenderDetailScreen(
-                            sender: sender,
-                            filter: _filter!,
-                          ),
-                        ),
-                      ),
+                      onTap: onSelect != null
+                          ? () => onSelect(sender)
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => SenderDetailScreen(
+                                  sender: sender,
+                                  filter: _filter!,
+                                ),
+                              ),
+                            ),
                     );
                   },
                 ),

@@ -11,7 +11,14 @@ import 'widgets.dart';
 
 /// 받은 메일을 수신일별로 묶어 보여주는 탭.
 class DateTab extends StatefulWidget {
-  const DateTab({super.key});
+  const DateTab({super.key, this.selectedDay, this.onSelectDay});
+
+  /// 넓은 화면에서 고른 날짜.
+  final DateTime? selectedDay;
+
+  /// 지정하면 날짜를 눌렀을 때 그 자리에서 펼치지 않고 이 함수로 알린다.
+  /// 넓은 화면에서 가운데 구획에 그 날짜의 메일을 보여줄 때 쓴다.
+  final ValueChanged<DateTime>? onSelectDay;
 
   @override
   State<DateTab> createState() => _DateTabState();
@@ -68,10 +75,21 @@ class _DateTabState extends State<DateTab> {
                 );
               }
               final sections = buildDateSections(days, now);
-              if (!_defaultsApplied) {
+              final first = sections.first;
+              final onSelectDay = widget.onSelectDay;
+              if (onSelectDay != null) {
+                // 고른 날짜가 없으면 가장 최근 날짜를 고른다.
+                if (widget.selectedDay == null) {
+                  final day = first is DaySection
+                      ? first.day
+                      : (first as MonthSection).days.first.day;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && widget.selectedDay == null) onSelectDay(day);
+                  });
+                }
+              } else if (!_defaultsApplied) {
                 // 처음에는 가장 최근 날짜 하나를 펼쳐 둔다.
                 _defaultsApplied = true;
-                final first = sections.first;
                 if (first is DaySection) _expanded.add(_dayKey(first.day));
               }
               return RefreshIndicator(
@@ -97,7 +115,8 @@ class _DateTabState extends State<DateTab> {
 
   Widget _buildDay(DaySection section, DateTime now, {bool nested = false}) {
     final key = _dayKey(section.day);
-    final expanded = _expanded.contains(key);
+    final onSelectDay = widget.onSelectDay;
+    final expanded = onSelectDay == null && _expanded.contains(key);
     return Column(
       key: ValueKey(key),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,7 +127,11 @@ class _DateTabState extends State<DateTab> {
           unread: section.unread,
           expanded: expanded,
           nested: nested,
-          onTap: () => _toggle(key),
+          selectable: onSelectDay != null,
+          selected: onSelectDay != null && widget.selectedDay == section.day,
+          onTap: onSelectDay == null
+              ? () => _toggle(key)
+              : () => onSelectDay(section.day),
           onMore: () => showMailActionSheet(
             context,
             title: dayLabel(section.day, now),
@@ -126,7 +149,7 @@ class _DateTabState extends State<DateTab> {
           ),
         ),
         if (expanded)
-          _DayMessages(
+          DayMessages(
             key: ValueKey(_filter),
             day: section.day,
             filter: _filter!,
@@ -182,6 +205,8 @@ class _SectionHeader extends StatelessWidget {
     required this.onTap,
     required this.onMore,
     this.nested = false,
+    this.selectable = false,
+    this.selected = false,
   });
 
   final String title;
@@ -189,6 +214,10 @@ class _SectionHeader extends StatelessWidget {
   final int unread;
   final bool expanded;
   final bool nested;
+
+  /// 누르면 펼치는 대신 고르는 줄인지, 그리고 지금 골라져 있는지.
+  final bool selectable;
+  final bool selected;
   final VoidCallback onTap;
 
   /// 이 묶음 전체에 실행할 동작을 고르는 시트를 연다.
@@ -201,7 +230,11 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(nested ? 24 : 12, 4, 12, 4),
       child: Material(
-        color: nested ? scheme.surfaceContainerLow : scheme.surfaceContainer,
+        color: selected
+            ? scheme.secondaryContainer
+            : nested
+            ? scheme.surfaceContainerLow
+            : scheme.surfaceContainer,
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -232,10 +265,11 @@ class _SectionHeader extends StatelessWidget {
                   UnreadBadge(unread),
                 ],
                 const SizedBox(width: 4),
-                Icon(
-                  expanded ? Icons.expand_less : Icons.expand_more,
-                  color: scheme.onSurfaceVariant,
-                ),
+                if (!selectable)
+                  Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 IconButton(
                   tooltip: '묶음 정리',
                   visualDensity: VisualDensity.compact,
@@ -253,17 +287,17 @@ class _SectionHeader extends StatelessWidget {
 }
 
 /// 하루치 메일을 발신자별로 다시 묶어 보여준다.
-class _DayMessages extends StatefulWidget {
-  const _DayMessages({super.key, required this.day, required this.filter});
+class DayMessages extends StatefulWidget {
+  const DayMessages({super.key, required this.day, required this.filter});
 
   final DateTime day;
   final MailFilter filter;
 
   @override
-  State<_DayMessages> createState() => _DayMessagesState();
+  State<DayMessages> createState() => _DayMessagesState();
 }
 
-class _DayMessagesState extends State<_DayMessages> {
+class _DayMessagesState extends State<DayMessages> {
   Stream<List<Message>>? _messages;
   final Set<String> _openSenders = {};
 

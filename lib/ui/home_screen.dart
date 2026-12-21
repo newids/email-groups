@@ -5,10 +5,12 @@ import '../data/mail_source.dart';
 import '../domain/mail_message.dart';
 import 'date_tab.dart';
 import 'filter_bar.dart';
+import 'pane_scope.dart';
 import 'repository_scope.dart';
 import 'sender_tab.dart';
 import 'session_scope.dart';
 import 'settings_tab.dart';
+import 'wide_home.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -71,18 +73,30 @@ class _HomeScreenState extends State<HomeScreen> {
               onRetry: repository.sync,
             );
           }
+          final wide = MediaQuery.sizeOf(context).width >= wideLayoutBreakpoint;
+          final banner = status.syncing
+              ? const LinearProgressIndicator(minHeight: 2)
+              : status.error != null
+              ? _SyncErrorBar(error: status.error!, onRetry: repository.sync)
+              : null;
+          if (wide) {
+            return Scaffold(
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    ?banner,
+                    Expanded(child: WideHome(filter: _filter)),
+                  ],
+                ),
+              ),
+            );
+          }
           return Scaffold(
             body: SafeArea(
               bottom: false,
               child: Column(
                 children: [
-                  if (status.syncing)
-                    const LinearProgressIndicator(minHeight: 2)
-                  else if (status.error != null)
-                    _SyncErrorBar(
-                      error: status.error!,
-                      onRetry: repository.sync,
-                    ),
+                  ?banner,
                   Expanded(
                     child: FilterScope(
                       filter: _filter,

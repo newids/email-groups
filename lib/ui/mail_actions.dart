@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../domain/mail_message.dart';
+import 'pane_scope.dart';
 import 'repository_scope.dart';
 
 /// 이 수 이상의 메일을 한 번에 바꿀 때는 먼저 확인을 받는다.
@@ -42,6 +43,8 @@ Future<bool> performMailAction(
 ) async {
   final repository = RepositoryScope.of(context).repository;
   final messenger = ScaffoldMessenger.of(context);
+  // 넓은 화면에서는 안내가 화면 전체 너비를 차지하지 않게 한다.
+  final wide = MediaQuery.sizeOf(context).width >= wideLayoutBreakpoint;
 
   void notify(String text, {SnackBarAction? snackBarAction}) {
     messenger
@@ -51,6 +54,8 @@ Future<bool> performMailAction(
           content: Text(text),
           action: snackBarAction,
           duration: const Duration(seconds: 6),
+          behavior: wide ? SnackBarBehavior.floating : null,
+          width: wide ? 420 : null,
         ),
       );
   }
@@ -119,6 +124,7 @@ Future<void> showMailActionSheet(
   final action = await showModalBottomSheet<MailAction>(
     context: context,
     showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 480),
     builder: (context) {
       final theme = Theme.of(context);
       return SafeArea(
