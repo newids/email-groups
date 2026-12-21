@@ -76,7 +76,7 @@ flutter run -d linux \
   - Linux는 앱 데이터 폴더의 `google_auth.json`에 소유자만 읽을 수 있는 권한(600)으로 보관한다. 암호화하지 않으므로 같은 사용자 계정으로 실행되는 프로그램은 읽을 수 있다. 키링 서비스가 없는 환경에서 보안 저장소 플러그인을 쓰면 앱이 강제 종료되어 이 방식을 택했다.
 - 로그아웃하면 보관한 토큰을 지우고 Google에 권한 회수를 요청한다.
 - Linux에서 빌드하려면 `libsecret-1-dev`, `libjsoncpp-dev` 패키지가 필요하다.
-- macOS 빌드에는 네트워크 권한(`com.apple.security.network.client`, `com.apple.security.network.server`)을 entitlements에 추가해야 한다. macOS 프로젝트는 아직 만들지 않았다.
+- macOS 프로젝트에는 네트워크 권한(`com.apple.security.network.client`, `com.apple.security.network.server`)을 추가해 두었다. 키체인 권한은 [BUILD.md](BUILD.md)의 macOS 절을 본다.
 
 ## 동작 방식
 

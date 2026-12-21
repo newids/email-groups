@@ -11,8 +11,8 @@ Android, iOS, Linux, macOS, Windows에서 이 앱을 빌드하는 방법을 정�
 | Android | `android/` | Linux, macOS, Windows | 폴더 있음, 빌드 미확인 |
 | iOS | `ios/` | macOS | 폴더 있음, 빌드 미확인 |
 | Linux | `linux/` | Linux | 디버그 빌드와 실행 확인 |
-| macOS | 없음 | macOS | 프로젝트 폴더부터 만들어야 함 |
-| Windows | 없음 | Windows | 프로젝트 폴더부터 만들어야 함 |
+| macOS | `macos/` | macOS | 폴더 있음, 빌드 미확인 |
+| Windows | `windows/` | Windows | 폴더 있음, 빌드 미확인 |
 
 ## 공통 준비
 
@@ -51,6 +51,7 @@ dart run build_runner build
 | --- | --- | --- |
 | Android | `com.example.email_groups` | `android/app/build.gradle.kts`의 `namespace`, `applicationId` |
 | iOS | `com.example.emailGroups` | Xcode의 Runner 대상 > Bundle Identifier |
+| macOS | `com.example.emailGroups` | `macos/Runner/Configs/AppInfo.xcconfig`의 `PRODUCT_BUNDLE_IDENTIFIER` |
 
 ### 버전
 
@@ -152,26 +153,16 @@ flutter build linux --release \
 
 - macOS, Xcode, CocoaPods
 
-### 프로젝트 폴더 만들기
+### 적용해 둔 설정
 
-`macos/` 폴더가 아직 없다. 저장소 최상위에서 한 번 실행해 만든다.
+macOS 앱은 기본적으로 샌드박스에서 실행되어 네트워크를 쓸 수 없다. `macos/Runner/DebugProfile.entitlements`와 `macos/Runner/Release.entitlements`에 `com.apple.security.network.client`와 `com.apple.security.network.server`를 추가해 두었다.
 
-```sh
-flutter create --platforms=macos .
-```
+`network.client`는 Gmail 서버에 접속하는 데, `network.server`는 로그인 결과를 로컬 주소로 받는 데 필요하다.
 
-### 빌드 전 설정
+### 빌드 전에 할 일
 
-macOS 앱은 기본적으로 샌드박스에서 실행되어 네트워크를 쓸 수 없다. `macos/Runner/DebugProfile.entitlements`와 `macos/Runner/Release.entitlements` 두 파일에 다음 항목을 추가한다.
-
-```xml
-<key>com.apple.security.network.client</key>
-<true/>
-<key>com.apple.security.network.server</key>
-<true/>
-```
-
-`network.client`는 Gmail 서버에 접속하는 데, `network.server`는 로그인 결과를 로컬 주소로 받는 데 필요하다. 키체인에 토큰을 보관하려면 Xcode에서 Runner 대상에 Keychain Sharing 기능을 추가해야 할 수 있다. 이 부분은 실제로 빌드해 보며 확인해야 한다.
+- `macos/Runner.xcworkspace`를 Xcode로 열고 Runner 대상의 Signing & Capabilities에서 팀을 고른다.
+- 같은 화면에서 Keychain Sharing 기능을 추가한다. 보안 저장소 플러그인이 키체인에 토큰을 보관할 때 이 권한이 없으면 저장이 실패할 수 있다. 팀 서명이 있어야 추가할 수 있어서 저장소에는 넣지 않았고, 실제로 필요한지는 빌드해 보며 확인해야 한다.
 
 ### 실행과 빌드
 
@@ -194,14 +185,6 @@ flutter build macos --release \
 - Windows 10 이상
 - Visual Studio 2022와 "C++를 사용한 데스크톱 개발" 워크로드
 
-### 프로젝트 폴더 만들기
-
-`windows/` 폴더가 아직 없다. 저장소 최상위에서 한 번 실행해 만든다.
-
-```sh
-flutter create --platforms=windows .
-```
-
 ### 실행과 빌드
 
 ```sh
@@ -216,7 +199,18 @@ flutter build windows --release --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스�
 
 ## 데스크톱 창 설정
 
-Linux는 기본 창 크기를 1280x800, 제목을 "메일 묶어보기"로 바꿔 두었다(`linux/runner/my_application.cc`). macOS와 Windows는 프로젝트 폴더를 만든 뒤 같은 값으로 맞춰야 한다.
+세 플랫폼 모두 기본 창 크기를 1280x800, 창 제목을 "메일 묶어보기"로 맞췄다.
 
-- macOS: `macos/Runner/Base.lproj/MainMenu.xib`의 창 크기, `macos/Runner/Configs/AppInfo.xcconfig`의 `PRODUCT_NAME`
-- Windows: `windows/runner/main.cpp`의 창 크기와 제목
+- Linux: `linux/runner/my_application.cc`
+- macOS: `macos/Runner/Base.lproj/MainMenu.xib`(크기), `macos/Runner/MainFlutterWindow.swift`(제목), `macos/Runner/Info.plist`의 `CFBundleDisplayName`(Dock과 Finder에 보이는 이름)
+- Windows: `windows/runner/main.cpp`. 제목은 소스 파일 인코딩에 영향받지 않도록 유니코드 이스케이프로 적었다.
+
+실행 파일 이름과 Windows 파일 속성의 제품 이름은 `email_groups` 그대로다.
+
+## 프로젝트 폴더를 만든 방법
+
+`macos/`와 `windows/`는 Linux 컴퓨터에서 다음 명령으로 만들었다. 폴더를 만드는 것은 어느 운영체제에서나 되지만, 빌드는 해당 운영체제에서만 할 수 있다.
+
+```sh
+flutter create --platforms=macos,windows --project-name email_groups --org com.example .
+```
