@@ -1,0 +1,333 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/database.dart';
+import '../domain/grouping.dart';
+import '../domain/labels.dart';
+import 'repository_scope.dart';
+import 'widgets.dart';
+
+/// 받은 메일을 수신일별로 묶어 보여주는 탭.
+class DateTab extends StatefulWidget {
+  const DateTab({super.key});
+
+  @override
+  State<DateTab> createState() => _DateTabState();
+}
+
+class _DateTabState extends State<DateTab> {
+  Stream<List<DaySummary>>? _days;
+
+  /// 펼친 구획의 키. 날짜는 'd:2026-12-21', 월은 'm:2026-12' 형식.
+  final Set<String> _expanded = {};
+  bool _defaultsApplied = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _days ??= RepositoryScope.of(context).repository.watchDaySummaries();
+  }
+
+  static String _dayKey(DateTime day) =>
+      'd:${day.year}-${day.month}-${day.day}';
+
+  static String _monthKey(int year, int month) => 'm:$year-$month';
+
+  void _toggle(String key) {
+    setState(() {
+      if (!_expanded.remove(key)) _expanded.add(key);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = RepositoryScope.of(context).now();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const TabHeader(title: '날짜별'),
+        Expanded(
+          child: StreamBuilder<List<DaySummary>>(
+            stream: _days,
+            builder: (context, snapshot) {
+              final days = snapshot.data;
+              if (days == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (days.isEmpty) {
+                return const EmptyNotice('받은편지함에 메일이 없습니다.');
+              }
+              final sections = buildDateSections(days, now);
+              if (!_defaultsApplied) {
+                // 처음에는 가장 최근 날짜 하나를 펼쳐 둔다.
+                _defaultsApplied = true;
+                final first = sections.first;
+                if (first is DaySection) _expanded.add(_dayKey(first.day));
+              }
+              return ListView.builder(
+                padding: const EdgeInsets.only(bottom: 24),
+                itemCount: sections.length,
+                itemBuilder: (context, index) {
+                  final section = sections[index];
+                  return switch (section) {
+                    DaySection() => _buildDay(section, now),
+                    MonthSection() => _buildMonth(section, now),
+                  };
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDay(DaySection section, DateTime now, {bool nested = false}) {
+    final key = _dayKey(section.day);
+    final expanded = _expanded.contains(key);
+    return Column(
+      key: ValueKey(key),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionHeader(
+          title: dayLabel(section.day, now),
+          count: section.count,
+          unread: section.unread,
+          expanded: expanded,
+          nested: nested,
+          onTap: () => _toggle(key),
+        ),
+        if (expanded) _DayMessages(day: section.day),
+      ],
+    );
+  }
+
+  Widget _buildMonth(MonthSection section, DateTime now) {
+    final key = _monthKey(section.year, section.month);
+    final expanded = _expanded.contains(key);
+    return Column(
+      key: ValueKey(key),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionHeader(
+          title: monthLabel(section.year, section.month),
+          count: section.count,
+          unread: section.unread,
+          expanded: expanded,
+          onTap: () => _toggle(key),
+        ),
+        if (expanded)
+          for (final day in section.days) _buildDay(day, now, nested: true),
+      ],
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.title,
+    required this.count,
+    required this.unread,
+    required this.expanded,
+    required this.onTap,
+    this.nested = false,
+  });
+
+  final String title;
+  final int count;
+  final int unread;
+  final bool expanded;
+  final bool nested;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(nested ? 24 : 12, 4, 12, 4),
+      child: Material(
+        color: nested ? scheme.surfaceContainerLow : scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style:
+                        (nested
+                                ? theme.textTheme.titleSmall
+                                : theme.textTheme.titleMedium)
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Text(
+                  '$count통',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                if (unread > 0) ...[
+                  const SizedBox(width: 8),
+                  UnreadBadge(unread),
+                ],
+                const SizedBox(width: 4),
+                Icon(
+                  expanded ? Icons.expand_less : Icons.expand_more,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 하루치 메일을 발신자별로 다시 묶어 보여준다.
+class _DayMessages extends StatefulWidget {
+  const _DayMessages({required this.day});
+
+  final DateTime day;
+
+  @override
+  State<_DayMessages> createState() => _DayMessagesState();
+}
+
+class _DayMessagesState extends State<_DayMessages> {
+  Stream<List<Message>>? _messages;
+  final Set<String> _openSenders = {};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messages ??= RepositoryScope.of(context).repository
+        .watchMessagesOfDay(widget.day);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<Message>>(
+      stream: _messages,
+      builder: (context, snapshot) {
+        final messages = snapshot.data;
+        if (messages == null) {
+          return const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final groups = groupBySender(messages);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final group in groups)
+              if (group.messages.length == 1)
+                MessageRow(message: group.messages.single, timeOnly: true)
+              else ...[
+                _SenderGroupRow(
+                  group: group,
+                  open: _openSenders.contains(group.senderEmail),
+                  onTap: () => setState(() {
+                    if (!_openSenders.remove(group.senderEmail)) {
+                      _openSenders.add(group.senderEmail);
+                    }
+                  }),
+                ),
+                if (_openSenders.contains(group.senderEmail))
+                  for (final message in group.messages)
+                    MessageRow(
+                      message: message,
+                      showSender: false,
+                      showAvatar: false,
+                      timeOnly: true,
+                      indent: 48,
+                    ),
+              ],
+            const SizedBox(height: 8),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 같은 날 같은 발신자가 보낸 메일 여러 통을 한 줄로 접어 보여준다.
+class _SenderGroupRow extends StatelessWidget {
+  const _SenderGroupRow({
+    required this.group,
+    required this.open,
+    required this.onTap,
+  });
+
+  final SenderGroup group;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final unread = group.unread;
+    final weight = unread > 0 ? FontWeight.w700 : FontWeight.w400;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        child: Row(
+          children: [
+            SenderAvatar(email: group.senderEmail, name: group.senderName),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    group.senderName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: weight,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    group.messages.first.subject,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                border: Border.all(color: scheme.outlineVariant),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                countLabel(group.messages.length, unread),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: unread > 0 ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Icon(
+              open ? Icons.expand_less : Icons.expand_more,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
