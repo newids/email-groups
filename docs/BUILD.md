@@ -84,13 +84,34 @@ flutter build appbundle --release --dart-define=GOOGLE_SERVER_CLIENT_ID=<웹 클
 
 ### 서명
 
-지금은 릴리스 빌드도 디버그 키로 서명하도록 되어 있다(`android/app/build.gradle.kts`). 이 상태로는 Play 스토어에 올릴 수 없다. 배포 전에 할 일은 다음과 같다.
+릴리스 빌드는 `android/key.properties`가 있으면 거기 적힌 키로 서명하고, 없으면 디버그 키로 서명하면서 경고를 낸다(`android/app/build.gradle.kts`). 디버그 키로 서명한 파일은 Play 스토어에 올릴 수 없다. 이 설정은 Android SDK가 없는 환경에서 작성해 실제 빌드로 확인하지 못했다.
 
-1. `keytool`로 업로드 키를 만든다. 키 파일과 비밀번호는 저장소에 올리지 않는다.
-2. `android/key.properties`에 키 파일 위치와 비밀번호를 적고, 이 파일을 `.gitignore`에 추가한다.
-3. `android/app/build.gradle.kts`에 릴리스용 `signingConfigs`를 추가하고 `release` 빌드가 그것을 쓰게 한다.
+키를 준비하는 순서는 다음과 같다.
 
-Google 로그인은 서명 키의 SHA-1 지문으로 앱을 확인한다. 디버그 키, 업로드 키, Play 앱 서명 키의 지문이 서로 다르므로, 쓰는 키마다 Google Cloud에 Android 클라이언트를 등록해야 한다. 지문은 `cd android && ./gradlew signingReport`로 볼 수 있다.
+1. 업로드 키를 만든다. 비밀번호를 묻는 대로 입력한다. 키 파일은 `android/` 폴더에 두거나 저장소 밖에 둔다.
+
+```sh
+keytool -genkey -v -keystore android/upload-keystore.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+2. `android/key.properties.example`을 `android/key.properties`로 복사하고 값을 채운다.
+
+| 항목 | 내용 |
+| --- | --- |
+| `storeFile` | 키 파일 위치. `android/` 폴더 기준 경로 또는 절대 경로 |
+| `storePassword` | 키 저장소 비밀번호 |
+| `keyAlias` | 키를 만들 때 준 별칭(위 명령에서는 `upload`) |
+| `keyPassword` | 키 비밀번호. 따로 정하지 않았으면 저장소 비밀번호와 같다 |
+
+3. `flutter build appbundle --release ...`로 빌드한다. 경고가 나오지 않으면 업로드 키로 서명된 것이다.
+
+`key.properties`와 키 파일(`*.jks`, `*.keystore`)은 `android/.gitignore`에 들어 있어 저장소에 올라가지 않는다. 키 파일과 비밀번호를 잃어버리면 같은 키로 다시 서명할 수 없으므로 따로 안전한 곳에 보관한다. Play 앱 서명을 쓰면 업로드 키는 Google에 요청해 바꿀 수 있다.
+
+Google 로그인은 서명 키의 SHA-1 지문으로 앱을 확인한다. 디버그 키, 업로드 키, Play 앱 서명 키의 지문이 서로 다르므로, 쓰는 키마다 Google Cloud에 Android 클라이언트를 등록해야 한다.
+
+- 디버그 키와 업로드 키의 지문: `cd android && ./gradlew signingReport`
+- Play 앱 서명 키의 지문: Play Console의 앱 서명 화면
 
 ## iOS
 
