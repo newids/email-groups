@@ -4,6 +4,7 @@ import '../data/database.dart';
 import '../domain/labels.dart';
 import '../domain/mail_message.dart';
 import 'filter_bar.dart';
+import 'mail_actions.dart';
 import 'repository_scope.dart';
 import 'sender_detail_screen.dart';
 import 'widgets.dart';
@@ -146,6 +147,19 @@ class _SenderTabState extends State<SenderTab> {
                       trailing: sender.unread > 0
                           ? UnreadBadge(sender.unread)
                           : null,
+                      onLongPress: () => showMailActionSheet(
+                        context,
+                        title: sender.name,
+                        count: sender.count,
+                        unread: sender.unread,
+                        load: () => RepositoryScope.of(context).repository
+                            .watchMessagesFromSender(
+                              sender.email,
+                              filter: _filter!,
+                              byDomain: sender.isDomain,
+                            )
+                            .first,
+                      ),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => SenderDetailScreen(

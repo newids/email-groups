@@ -5,6 +5,7 @@ import '../domain/grouping.dart';
 import '../domain/labels.dart';
 import '../domain/mail_message.dart';
 import 'filter_bar.dart';
+import 'mail_actions.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
 
@@ -108,6 +109,21 @@ class _DateTabState extends State<DateTab> {
           expanded: expanded,
           nested: nested,
           onTap: () => _toggle(key),
+          onMore: () => showMailActionSheet(
+            context,
+            title: dayLabel(section.day, now),
+            count: section.count,
+            unread: section.unread,
+            load: () => RepositoryScope.of(context).repository.messagesBetween(
+              section.day,
+              DateTime(
+                section.day.year,
+                section.day.month,
+                section.day.day + 1,
+              ),
+              _filter!,
+            ),
+          ),
         ),
         if (expanded)
           _DayMessages(
@@ -132,6 +148,23 @@ class _DateTabState extends State<DateTab> {
           unread: section.unread,
           expanded: expanded,
           onTap: () => _toggle(key),
+          // 이 묶음에 들어 있는 날짜(최근 7일보다 오래된 날짜)만 대상으로 한다.
+          onMore: () {
+            final oldest = section.days.last.day;
+            final newest = section.days.first.day;
+            showMailActionSheet(
+              context,
+              title: monthLabel(section.year, section.month),
+              count: section.count,
+              unread: section.unread,
+              load: () => RepositoryScope.of(context).repository
+                  .messagesBetween(
+                    oldest,
+                    DateTime(newest.year, newest.month, newest.day + 1),
+                    _filter!,
+                  ),
+            );
+          },
         ),
         if (expanded)
           for (final day in section.days) _buildDay(day, now, nested: true),
@@ -147,6 +180,7 @@ class _SectionHeader extends StatelessWidget {
     required this.unread,
     required this.expanded,
     required this.onTap,
+    required this.onMore,
     this.nested = false,
   });
 
@@ -156,6 +190,9 @@ class _SectionHeader extends StatelessWidget {
   final bool expanded;
   final bool nested;
   final VoidCallback onTap;
+
+  /// 이 묶음 전체에 실행할 동작을 고르는 시트를 연다.
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -169,8 +206,9 @@ class _SectionHeader extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onMore,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            padding: const EdgeInsets.fromLTRB(16, 4, 0, 4),
             child: Row(
               children: [
                 Expanded(
@@ -197,6 +235,13 @@ class _SectionHeader extends StatelessWidget {
                 Icon(
                   expanded ? Icons.expand_less : Icons.expand_more,
                   color: scheme.onSurfaceVariant,
+                ),
+                IconButton(
+                  tooltip: '묶음 정리',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.more_vert, size: 20),
+                  color: scheme.onSurfaceVariant,
+                  onPressed: onMore,
                 ),
               ],
             ),
@@ -296,6 +341,13 @@ class _SenderGroupRow extends StatelessWidget {
     final weight = unread > 0 ? FontWeight.w700 : FontWeight.w400;
     return InkWell(
       onTap: onTap,
+      onLongPress: () => showMailActionSheet(
+        context,
+        title: group.senderName,
+        count: group.messages.length,
+        unread: unread,
+        load: () async => group.messages,
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
         child: Row(

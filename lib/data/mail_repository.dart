@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
@@ -13,6 +15,18 @@ class SyncStatus {
 
   /// 마지막 동기화가 실패했으면 그 오류.
   final Object? error;
+}
+
+/// 실행한 동작을 되돌리는 데 필요한 정보.
+class AppliedAction {
+  const AppliedAction(this.action, this.messageIds);
+
+  final MailAction action;
+
+  /// 실제로 상태가 바뀐 메일. 이미 읽은 메일의 읽음 처리처럼 바뀔 것이 없던 메일은 빠진다.
+  final List<String> messageIds;
+
+  int get count => messageIds.length;
 }
 
 /// 메일 소스에서 받은 내용을 로컬 DB에 반영하고, 화면이 쓸 조회 기능을 제공한다.
@@ -43,6 +57,7 @@ class MailRepository {
   Future<void> _runSync() async {
     status.value = const SyncStatus(syncing: true);
     try {
+      await _retryPendingActions();
       final cursor = await db.syncCursor(accountId);
       if (cursor == null) {
         await syncInitial();
@@ -135,6 +150,108 @@ class MailRepository {
     filter: filter,
     byDomain: byDomain,
   );
+
+  /// [start] 이상 [end] 미만에 받은 메일을 한 번 조회한다.
+  Future<List<Message>> messagesBetween(
+    DateTime start,
+    DateTime end, [
+    MailFilter filter = const MailFilter(),
+  ]) => db.watchMessagesBetween(accountId, start, end, filter).first;
+
+  /// [targets]에 [action]을 실행한다.
+  ///
+  /// 화면에 바로 보이도록 로컬 DB를 먼저 바꾸고 메일 서비스에 요청한다.
+  /// 요청이 실패하면 로컬 DB를 되돌리고 예외를 다시 던진다.
+  /// 바뀔 메일이 없으면 null을 돌려준다.
+  Future<AppliedAction?> applyAction(
+    List<Message> targets,
+    MailAction action,
+  ) async {
+    final ids = [
+      for (final m in targets)
+        if (m.inInbox && (action != MailAction.markRead || m.isUnread)) m.id,
+    ];
+    if (ids.isEmpty) return null;
+    final applied = AppliedAction(action, ids);
+    await _run(applied, undo: false);
+    return applied;
+  }
+
+  /// [applied]를 되돌린다. 실패하면 되돌리기 전 상태로 두고 예외를 던진다.
+  Future<void> undoAction(AppliedAction applied) => _run(applied, undo: true);
+
+  Future<void> _run(AppliedAction applied, {required bool undo}) async {
+    await _setLocal(applied, undone: undo);
+    // 요청 도중 앱이 꺼져도 다음 동기화 때 다시 보낼 수 있게 기록해 둔다.
+    final pendingId = await db
+        .into(db.pendingActions)
+        .insert(
+          PendingActionsCompanion.insert(
+            accountId: accountId,
+            type: '${undo ? 'undo' : 'apply'}:${applied.action.name}',
+            messageIds: jsonEncode(applied.messageIds),
+            createdAt: DateTime.now().millisecondsSinceEpoch,
+            status: 'pending',
+          ),
+        );
+    try {
+      if (undo) {
+        await source.undoAction(applied.messageIds, applied.action);
+      } else {
+        await source.applyAction(applied.messageIds, applied.action);
+      }
+    } catch (_) {
+      await _setLocal(applied, undone: !undo);
+      rethrow;
+    } finally {
+      await (db.delete(
+        db.pendingActions,
+      )..where((p) => p.id.equals(pendingId))).go();
+    }
+  }
+
+  Future<void> _setLocal(AppliedAction applied, {required bool undone}) {
+    return switch (applied.action) {
+      MailAction.markRead => db.setFlags(
+        accountId,
+        applied.messageIds,
+        isUnread: undone,
+      ),
+      MailAction.archive || MailAction.trash => db.setFlags(
+        accountId,
+        applied.messageIds,
+        inInbox: undone,
+      ),
+    };
+  }
+
+  /// 지난 실행에서 메일 서비스에 보내다 만 동작을 다시 보낸다.
+  Future<void> _retryPendingActions() async {
+    final pending =
+        await (db.select(db.pendingActions)
+              ..where((p) => p.accountId.equals(accountId))
+              ..orderBy([(p) => OrderingTerm.asc(p.id)]))
+            .get();
+    for (final row in pending) {
+      final parts = row.type.split(':');
+      final action = MailAction.values.byName(parts[1]);
+      final ids = (jsonDecode(row.messageIds) as List).cast<String>();
+      try {
+        if (parts[0] == 'undo') {
+          await source.undoAction(ids, action);
+        } else {
+          await source.applyAction(ids, action);
+        }
+      } on AuthRequiredException {
+        rethrow;
+      } catch (_) {
+        // 다시 보내도 실패하는 동작이 동기화를 계속 막지 않도록 기록을 지운다.
+      }
+      await (db.delete(
+        db.pendingActions,
+      )..where((p) => p.id.equals(row.id))).go();
+    }
+  }
 
   /// 메일 본문. 한 번 받은 본문은 기기에 보관해 두고 다시 쓴다.
   Future<MailBody> loadBody(String messageId) async {

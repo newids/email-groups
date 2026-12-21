@@ -331,6 +331,30 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
+  /// 메일 여러 통의 읽음·받은편지함 상태를 바꾼다. null인 항목은 그대로 둔다.
+  Future<void> setFlags(
+    String accountId,
+    List<String> ids, {
+    bool? isUnread,
+    bool? inInbox,
+  }) async {
+    final changes = MessagesCompanion(
+      isUnread: isUnread == null ? const Value.absent() : Value(isUnread),
+      inInbox: inInbox == null ? const Value.absent() : Value(inInbox),
+    );
+    await transaction(() async {
+      for (var i = 0; i < ids.length; i += 500) {
+        final end = i + 500 > ids.length ? ids.length : i + 500;
+        await (update(messages)..where(
+              (m) =>
+                  m.accountId.equals(accountId) &
+                  m.id.isIn(ids.sublist(i, end)),
+            ))
+            .write(changes);
+      }
+    });
+  }
+
   Future<String?> syncCursor(String accountId) async {
     final state = await (select(
       syncStates,

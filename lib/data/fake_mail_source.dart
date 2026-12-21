@@ -20,6 +20,10 @@ class FakeMailSource implements MailSource {
 
   List<MailMessage>? _cache;
 
+  /// 동작을 적용한 결과. 실제 서버처럼 다시 받아도 유지된다.
+  final Set<String> _readIds = {};
+  final Set<String> _removedIds = {};
+
   @override
   String get accountId => 'fake';
 
@@ -35,7 +39,8 @@ class FakeMailSource implements MailSource {
   }) async {
     final matching = [
       for (final m in _all)
-        if (!m.receivedAt.isBefore(since)) m,
+        if (!m.receivedAt.isBefore(since) && !_removedIds.contains(m.id))
+          _readIds.contains(m.id) ? _asRead(m) : m,
     ];
     final start = pageToken == null ? 0 : int.parse(pageToken);
     final end = min(start + pageSize, matching.length);
@@ -73,10 +78,38 @@ class FakeMailSource implements MailSource {
   Uri? webUri(String threadId) => null;
 
   @override
-  Future<void> applyAction(List<String> messageIds, MailAction action) async {}
+  Future<void> applyAction(List<String> messageIds, MailAction action) async {
+    switch (action) {
+      case MailAction.markRead:
+        _readIds.addAll(messageIds);
+      case MailAction.archive || MailAction.trash:
+        _removedIds.addAll(messageIds);
+    }
+  }
 
   @override
-  Future<void> undoAction(List<String> messageIds, MailAction action) async {}
+  Future<void> undoAction(List<String> messageIds, MailAction action) async {
+    switch (action) {
+      case MailAction.markRead:
+        _readIds.removeAll(messageIds);
+      case MailAction.archive || MailAction.trash:
+        _removedIds.removeAll(messageIds);
+    }
+  }
+
+  static MailMessage _asRead(MailMessage m) => MailMessage(
+    id: m.id,
+    threadId: m.threadId,
+    senderEmail: m.senderEmail,
+    senderName: m.senderName,
+    subject: m.subject,
+    snippet: m.snippet,
+    receivedAt: m.receivedAt,
+    isUnread: false,
+    inInbox: m.inInbox,
+    hasAttachment: m.hasAttachment,
+    category: m.category,
+  );
 
   List<MailMessage> _generate() {
     final random = Random(seed);

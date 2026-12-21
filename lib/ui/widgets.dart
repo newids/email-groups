@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../domain/labels.dart';
+import 'mail_actions.dart';
 import 'message_screen.dart';
 import 'repository_scope.dart';
 
@@ -86,6 +87,9 @@ class MessageRow extends StatelessWidget {
     this.showAvatar = true,
     this.timeOnly = false,
     this.indent = 0,
+    this.selected = false,
+    this.onTap,
+    this.onLongPress,
   });
 
   final Message message;
@@ -98,6 +102,13 @@ class MessageRow extends StatelessWidget {
   final bool timeOnly;
   final double indent;
 
+  /// 선택 모드에서 선택된 줄인지.
+  final bool selected;
+
+  /// 지정하지 않으면 누를 때 메일을 열고, 길게 누를 때 동작 시트를 띄운다.
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -109,85 +120,103 @@ class MessageRow extends StatelessWidget {
         ? scheme.onSurface
         : scheme.onSurfaceVariant;
 
-    return InkWell(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => MessageScreen(message: message),
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16 + indent, 10, 16, 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (showAvatar) ...[
-              SenderAvatar(
-                email: message.senderEmail,
-                name: message.senderName,
+    return Material(
+      color: selected ? scheme.secondaryContainer : Colors.transparent,
+      child: InkWell(
+        onTap:
+            onTap ??
+            () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => MessageScreen(message: message),
               ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          showSender ? message.senderName : message.subject,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(
+            ),
+        onLongPress:
+            onLongPress ??
+            () => showMailActionSheet(
+              context,
+              title: message.subject,
+              count: 1,
+              unread: message.isUnread ? 1 : 0,
+              load: () async => [message],
+            ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16 + indent, 10, 16, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (selected) ...[
+                Icon(Icons.check_circle, color: scheme.primary, size: 22),
+                const SizedBox(width: 12),
+              ],
+              if (showAvatar) ...[
+                SenderAvatar(
+                  email: message.senderEmail,
+                  name: message.senderName,
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            showSender ? message.senderName : message.subject,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: weight,
+                              color: titleColor,
+                            ),
+                          ),
+                        ),
+                        if (message.hasAttachment)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Icon(
+                              Icons.attach_file,
+                              size: 15,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        Text(
+                          timeOnly ? timeLabel(at) : shortDateLabel(at, now),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: message.isUnread
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
                             fontWeight: weight,
-                            color: titleColor,
                           ),
                         ),
-                      ),
-                      if (message.hasAttachment)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Icon(
-                            Icons.attach_file,
-                            size: 15,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      const SizedBox(width: 8),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    if (showSender)
                       Text(
-                        timeOnly ? timeLabel(at) : shortDateLabel(at, now),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: message.isUnread
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
+                        message.subject,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: weight,
+                          color: titleColor,
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  if (showSender)
                     Text(
-                      message.subject,
+                      message.snippet,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: weight,
-                        color: titleColor,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
-                  Text(
-                    message.snippet,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

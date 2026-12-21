@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/database.dart';
 import '../data/mail_source.dart';
 import '../domain/labels.dart';
+import '../domain/mail_message.dart';
+import 'mail_actions.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
 
@@ -27,8 +29,25 @@ class _MessageScreenState extends State<MessageScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _body ??= RepositoryScope.of(context).repository
-        .loadBody(widget.message.id);
+    if (_body == null) {
+      final repository = RepositoryScope.of(context).repository;
+      _body = repository.loadBody(widget.message.id);
+      // 메일을 열면 읽은 것으로 처리한다. 실패해도 화면에는 알리지 않는다.
+      repository
+          .applyAction([widget.message], MailAction.markRead)
+          .catchError((_) => null);
+    }
+  }
+
+  /// 메일을 보관하거나 삭제하고 목록으로 돌아간다.
+  Future<void> _remove(MailAction action) async {
+    final navigator = Navigator.of(context);
+    final done = await performMailAction(
+      context,
+      action,
+      () async => [widget.message],
+    );
+    if (done) navigator.pop();
   }
 
   Future<bool> _open(Uri uri) async {
@@ -52,6 +71,16 @@ class _MessageScreenState extends State<MessageScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          IconButton(
+            tooltip: '보관',
+            icon: Icon(actionIcons[MailAction.archive]),
+            onPressed: () => _remove(MailAction.archive),
+          ),
+          IconButton(
+            tooltip: '삭제',
+            icon: Icon(actionIcons[MailAction.trash]),
+            onPressed: () => _remove(MailAction.trash),
+          ),
           if (webUri != null)
             TextButton.icon(
               onPressed: () => _open(webUri),
