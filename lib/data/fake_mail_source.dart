@@ -52,10 +52,25 @@ class FakeMailSource implements MailSource {
       MailDelta(upserted: const [], removedIds: const [], cursor: cursor);
 
   @override
-  Future<String> fetchBody(String messageId) async {
+  Future<MailBody> fetchBody(String messageId) async {
     final message = _all.firstWhere((m) => m.id == messageId);
-    return '${message.snippet}\n\n(샘플 데이터라서 본문 전체는 제공하지 않습니다.)';
+    const note = '샘플 데이터라서 본문 전체는 제공하지 않습니다.';
+    if (message.category != MailCategory.promotions) {
+      return MailBody(text: '${message.snippet}\n\n($note)');
+    }
+    // 광고성 메일은 HTML 본문과 원격 이미지 차단을 확인할 수 있게 만든다.
+    return MailBody(
+      text: message.snippet,
+      html:
+          '<img src="https://images.example/banner.png" alt="배너">'
+          '<p>${message.snippet}</p>'
+          '<p><a href="https://www.example.com/">자세히 보기</a></p>'
+          '<p><small>$note</small></p>',
+    );
   }
+
+  @override
+  Uri? webUri(String threadId) => null;
 
   @override
   Future<void> applyAction(List<String> messageIds, MailAction action) async {}

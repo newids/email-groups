@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/mail_repository.dart';
 import '../data/mail_source.dart';
+import '../domain/mail_message.dart';
 import 'date_tab.dart';
+import 'filter_bar.dart';
 import 'repository_scope.dart';
 import 'sender_tab.dart';
 import 'session_scope.dart';
@@ -17,6 +19,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
+  final _filter = ValueNotifier(const MailFilter());
   MailRepository? _repository;
   Stream<int>? _count;
 
@@ -30,6 +33,12 @@ class _HomeScreenState extends State<HomeScreen> {
       // 앱을 열 때마다 서버와 맞춘다. 결과는 status로 전달된다.
       repository.sync();
     }
+  }
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
   }
 
   @override
@@ -75,9 +84,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       onRetry: repository.sync,
                     ),
                   Expanded(
-                    child: IndexedStack(
-                      index: _index,
-                      children: const [DateTab(), SenderTab(), SettingsTab()],
+                    child: FilterScope(
+                      filter: _filter,
+                      child: IndexedStack(
+                        index: _index,
+                        children: const [DateTab(), SenderTab(), SettingsTab()],
+                      ),
                     ),
                   ),
                 ],

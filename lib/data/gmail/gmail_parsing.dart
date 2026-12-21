@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../domain/mail_message.dart';
+import '../mail_source.dart';
 
 /// From 헤더를 표시 이름과 주소로 나눈다.
 /// `"홍길동" <a@b.example>`, `홍길동 <a@b.example>`, `a@b.example` 형식을 다룬다.
@@ -51,16 +52,19 @@ MailMessage parseMessageMetadata(Map<String, dynamic> json) {
   );
 }
 
-/// `messages.get(format=full)` 응답에서 읽을 수 있는 본문 글을 꺼낸다.
-/// text/plain을 우선하고, 없으면 text/html에서 태그를 걷어 낸다.
-String extractBodyText(Map<String, dynamic> json) {
+/// `messages.get(format=full)` 응답에서 본문을 꺼낸다.
+/// 글은 text/plain을 우선하고, 없으면 text/html에서 태그를 걷어 낸다.
+MailBody extractBody(Map<String, dynamic> json) {
   final payload = json['payload'];
-  if (payload is! Map<String, dynamic>) return '';
-  final plain = _findPart(payload, 'text/plain');
-  if (plain != null && plain.trim().isNotEmpty) return plain.trim();
+  if (payload is! Map<String, dynamic>) return const MailBody(text: '');
+  final plain = _findPart(payload, 'text/plain')?.trim();
   final html = _findPart(payload, 'text/html');
-  if (html != null) return htmlToText(html);
-  return _unescapeHtml(json['snippet'] as String? ?? '');
+  final text = plain != null && plain.isNotEmpty
+      ? plain
+      : html != null
+      ? htmlToText(html)
+      : _unescapeHtml(json['snippet'] as String? ?? '');
+  return MailBody(text: text, html: html);
 }
 
 /// HTML에서 태그를 걷어 내고 읽을 수 있는 글만 남긴다.

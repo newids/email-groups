@@ -1,6 +1,9 @@
+import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/database.dart';
+import '../data/mail_source.dart';
 import '../domain/labels.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
@@ -16,24 +19,48 @@ class MessageScreen extends StatefulWidget {
 }
 
 class _MessageScreenState extends State<MessageScreen> {
-  Future<String>? _body;
+  Future<MailBody>? _body;
+
+  /// 원격 이미지를 불러올지. 추적을 막기 위해 처음에는 끈다.
+  bool _showImages = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _body ??= RepositoryScope.of(context).repository.source
-        .fetchBody(widget.message.id);
+    _body ??= RepositoryScope.of(context).repository
+        .loadBody(widget.message.id);
+  }
+
+  Future<bool> _open(Uri uri) async {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('링크를 열지 못했습니다.')));
+    }
+    return opened;
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final now = RepositoryScope.of(context).now();
+    final scope = RepositoryScope.of(context);
+    final now = scope.now();
     final message = widget.message;
     final at = DateTime.fromMillisecondsSinceEpoch(message.receivedAt);
+    final webUri = scope.repository.source.webUri(message.threadId);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(
+        actions: [
+          if (webUri != null)
+            TextButton.icon(
+              onPressed: () => _open(webUri),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: const Text('Gmail에서 열기'),
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         children: [
@@ -77,18 +104,54 @@ class _MessageScreenState extends State<MessageScreen> {
           const SizedBox(height: 16),
           const Divider(),
           const SizedBox(height: 16),
-          FutureBuilder<String>(
+          FutureBuilder<MailBody>(
             future: _body,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
                 return Text('본문을 불러오지 못했습니다.\n${snapshot.error}');
               }
-              if (!snapshot.hasData) {
+              final body = snapshot.data;
+              if (body == null) {
                 return const Center(child: CircularProgressIndicator());
               }
-              return SelectableText(
-                snapshot.data!,
-                style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+              final html = body.html;
+              if (html == null) {
+                return SelectableText(
+                  body.text,
+                  style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+                );
+              }
+              final hasImages = RegExp(
+                r'''<img\b|background(-image)?\s*:[^;"']*url\(''',
+                caseSensitive: false,
+              ).hasMatch(html);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasImages && !_showImages)
+                    _ImageNotice(
+                      onShow: () => setState(() => _showImages = true),
+                    ),
+                  HtmlWidget(
+                    html,
+                    // 이미지 표시 여부가 바뀌면 처음부터 다시 그린다.
+                    key: ValueKey(_showImages),
+                    factoryBuilder: () => _MailWidgetFactory(_showImages),
+                    onTapUrl: (url) {
+                      final uri = Uri.tryParse(url);
+                      if (uri == null ||
+                          !const {
+                            'http',
+                            'https',
+                            'mailto',
+                          }.contains(uri.scheme)) {
+                        return true;
+                      }
+                      return _open(uri);
+                    },
+                    textStyle: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+                  ),
+                ],
               );
             },
           ),
@@ -96,4 +159,56 @@ class _MessageScreenState extends State<MessageScreen> {
       ),
     );
   }
+}
+
+/// 원격 이미지를 막았다는 안내와 표시 버튼.
+class _ImageNotice extends StatelessWidget {
+  const _ImageNotice({required this.onShow});
+
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.image_not_supported_outlined,
+            size: 18,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '이미지를 불러오지 않았습니다.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          TextButton(onPressed: onShow, child: const Text('이미지 표시')),
+        ],
+      ),
+    );
+  }
+}
+
+/// 원격 이미지를 불러올지 정하는 HTML 위젯 구성.
+/// 메일을 열었다는 사실이 발신자에게 전달되지 않도록 기본은 차단이다.
+class _MailWidgetFactory extends WidgetFactory {
+  _MailWidgetFactory(this.allowRemoteImages);
+
+  final bool allowRemoteImages;
+
+  @override
+  ImageProvider? imageProviderFromNetwork(String url) =>
+      allowRemoteImages ? super.imageProviderFromNetwork(url) : null;
 }

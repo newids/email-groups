@@ -3,14 +3,22 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../domain/grouping.dart';
 import '../domain/labels.dart';
+import '../domain/mail_message.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
 
 /// 한 발신자가 보낸 메일을 날짜 구분과 함께 보여준다.
 class SenderDetailScreen extends StatefulWidget {
-  const SenderDetailScreen({super.key, required this.sender});
+  const SenderDetailScreen({
+    super.key,
+    required this.sender,
+    this.filter = const MailFilter(),
+  });
 
   final SenderSummary sender;
+
+  /// 목록 화면에서 쓰던 조건. 이 화면에도 그대로 적용한다.
+  final MailFilter filter;
 
   @override
   State<SenderDetailScreen> createState() => _SenderDetailScreenState();
@@ -23,7 +31,11 @@ class _SenderDetailScreenState extends State<SenderDetailScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _messages ??= RepositoryScope.of(context).repository
-        .watchMessagesFromSender(widget.sender.email);
+        .watchMessagesFromSender(
+          widget.sender.email,
+          filter: widget.filter,
+          byDomain: widget.sender.isDomain,
+        );
   }
 
   @override
@@ -50,7 +62,7 @@ class _SenderDetailScreenState extends State<SenderDetailScreen> {
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    sender.email,
+                    sender.addressLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -90,7 +102,8 @@ class _SenderDetailScreenState extends State<SenderDetailScreen> {
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                   child: Text(
-                    '받은 메일 ${countLabel(messages.length, unread)}',
+                    '${widget.filter.isActive ? '조건에 맞는 메일' : '받은 메일'} '
+                    '${countLabel(messages.length, unread)}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -112,7 +125,8 @@ class _SenderDetailScreenState extends State<SenderDetailScreen> {
               }
               return MessageRow(
                 message: item as Message,
-                showSender: false,
+                // 도메인 묶음에서는 발신자가 여럿이므로 이름을 보여준다.
+                showSender: sender.isDomain,
                 showAvatar: false,
                 timeOnly: true,
               );

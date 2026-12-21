@@ -109,10 +109,15 @@ class GmailSource implements MailSource {
   }
 
   @override
-  Future<String> fetchBody(String messageId) async {
+  Future<MailBody> fetchBody(String messageId) async {
     final message = await api.getMessage(messageId, format: 'full');
-    return extractBodyText(message);
+    return extractBody(message);
   }
+
+  @override
+  Uri? webUri(String threadId) => Uri.https('mail.google.com', '/mail/', {
+    'authuser': email,
+  }).replace(fragment: 'all/$threadId');
 
   @override
   Future<void> applyAction(List<String> messageIds, MailAction action) {

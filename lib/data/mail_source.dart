@@ -26,6 +26,14 @@ class MailDelta {
   final String cursor;
 }
 
+/// 메일 본문. [html]은 HTML 본문이 있을 때만 채운다.
+class MailBody {
+  const MailBody({required this.text, this.html});
+
+  final String text;
+  final String? html;
+}
+
 /// 증분 동기화 시작점이 너무 오래되어 쓸 수 없을 때 던진다.
 /// 이 경우 처음부터 다시 받아야 한다.
 class CursorExpiredException implements Exception {
@@ -61,7 +69,10 @@ abstract class MailSource {
   /// [cursor] 이후에 바뀐 내용만 가져온다.
   Future<MailDelta> listChanges(String cursor);
 
-  Future<String> fetchBody(String messageId);
+  Future<MailBody> fetchBody(String messageId);
+
+  /// 이 메일을 메일 서비스의 웹 화면에서 여는 주소. 없으면 null.
+  Uri? webUri(String threadId);
 
   Future<void> applyAction(List<String> messageIds, MailAction action);
 

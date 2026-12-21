@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../domain/labels.dart';
+import '../domain/mail_message.dart';
+import 'filter_bar.dart';
 import 'repository_scope.dart';
 import 'sender_detail_screen.dart';
 import 'widgets.dart';
@@ -23,16 +25,23 @@ class SenderTab extends StatefulWidget {
 
 class _SenderTabState extends State<SenderTab> {
   SenderSort _sort = SenderSort.recent;
+  bool _byDomain = false;
+  MailFilter? _filter;
   Stream<List<SenderSummary>>? _senders;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _senders ??= _watch();
+    final filter = FilterScope.of(context).value;
+    if (_senders == null || filter != _filter) {
+      _filter = filter;
+      _senders = _watch();
+    }
   }
 
   Stream<List<SenderSummary>> _watch() =>
-      RepositoryScope.of(context).repository.watchSenderSummaries(_sort);
+      RepositoryScope.of(context).repository
+          .watchSenderSummaries(_sort, filter: _filter!, byDomain: _byDomain);
 
   @override
   Widget build(BuildContext context) {
@@ -44,16 +53,29 @@ class _SenderTabState extends State<SenderTab> {
       children: [
         TabHeader(
           title: '발신자별',
-          trailing: PopupMenuButton<SenderSort>(
-            tooltip: '정렬 기준',
-            initialValue: _sort,
-            onSelected: (sort) => setState(() {
-              _sort = sort;
+          trailing: PopupMenuButton<Object>(
+            tooltip: '정렬과 묶는 기준',
+            onSelected: (value) => setState(() {
+              if (value is SenderSort) {
+                _sort = value;
+              } else {
+                _byDomain = !_byDomain;
+              }
               _senders = _watch();
             }),
             itemBuilder: (context) => [
               for (final entry in _sortLabels.entries)
-                PopupMenuItem(value: entry.key, child: Text(entry.value)),
+                CheckedPopupMenuItem<Object>(
+                  value: entry.key,
+                  checked: entry.key == _sort,
+                  child: Text(entry.value),
+                ),
+              const PopupMenuDivider(),
+              CheckedPopupMenuItem<Object>(
+                value: 'domain',
+                checked: _byDomain,
+                child: const Text('도메인으로 묶기'),
+              ),
             ],
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -63,7 +85,9 @@ class _SenderTabState extends State<SenderTab> {
                   Icon(Icons.sort, size: 18, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 4),
                   Text(
-                    _sortLabels[_sort]!,
+                    _byDomain
+                        ? '${_sortLabels[_sort]!} · 도메인'
+                        : _sortLabels[_sort]!,
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -73,6 +97,7 @@ class _SenderTabState extends State<SenderTab> {
             ),
           ),
         ),
+        const FilterBar(),
         Expanded(
           child: StreamBuilder<List<SenderSummary>>(
             stream: _senders,
@@ -82,7 +107,9 @@ class _SenderTabState extends State<SenderTab> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (senders.isEmpty) {
-                return const EmptyNotice('받은편지함에 메일이 없습니다.');
+                return EmptyNotice(
+                  _filter!.isActive ? '조건에 맞는 메일이 없습니다.' : '받은편지함에 메일이 없습니다.',
+                );
               }
               return RefreshIndicator(
                 onRefresh: RepositoryScope.of(context).repository.sync,
@@ -109,7 +136,8 @@ class _SenderTabState extends State<SenderTab> {
                         ),
                       ),
                       subtitle: Text(
-                        '${sender.email}\n${sender.count}통 · 최근 '
+                        '${sender.addressLabel}\n'
+                        '${sender.count}통 · 최근 '
                         '${shortDateLabel(sender.lastReceivedAt, now)}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -120,7 +148,10 @@ class _SenderTabState extends State<SenderTab> {
                           : null,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => SenderDetailScreen(sender: sender),
+                          builder: (_) => SenderDetailScreen(
+                            sender: sender,
+                            filter: _filter!,
+                          ),
                         ),
                       ),
                     );

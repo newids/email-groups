@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../domain/grouping.dart';
 import '../domain/labels.dart';
+import '../domain/mail_message.dart';
+import 'filter_bar.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
 
@@ -16,6 +18,7 @@ class DateTab extends StatefulWidget {
 
 class _DateTabState extends State<DateTab> {
   Stream<List<DaySummary>>? _days;
+  MailFilter? _filter;
 
   /// 펼친 구획의 키. 날짜는 'd:2026-12-21', 월은 'm:2026-12' 형식.
   final Set<String> _expanded = {};
@@ -24,7 +27,11 @@ class _DateTabState extends State<DateTab> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _days ??= RepositoryScope.of(context).repository.watchDaySummaries();
+    final filter = FilterScope.of(context).value;
+    if (_days == null || filter != _filter) {
+      _filter = filter;
+      _days = RepositoryScope.of(context).repository.watchDaySummaries(filter);
+    }
   }
 
   static String _dayKey(DateTime day) =>
@@ -45,6 +52,7 @@ class _DateTabState extends State<DateTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const TabHeader(title: '날짜별'),
+        const FilterBar(),
         Expanded(
           child: StreamBuilder<List<DaySummary>>(
             stream: _days,
@@ -54,7 +62,9 @@ class _DateTabState extends State<DateTab> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (days.isEmpty) {
-                return const EmptyNotice('받은편지함에 메일이 없습니다.');
+                return EmptyNotice(
+                  _filter!.isActive ? '조건에 맞는 메일이 없습니다.' : '받은편지함에 메일이 없습니다.',
+                );
               }
               final sections = buildDateSections(days, now);
               if (!_defaultsApplied) {
@@ -99,7 +109,12 @@ class _DateTabState extends State<DateTab> {
           nested: nested,
           onTap: () => _toggle(key),
         ),
-        if (expanded) _DayMessages(day: section.day),
+        if (expanded)
+          _DayMessages(
+            key: ValueKey(_filter),
+            day: section.day,
+            filter: _filter!,
+          ),
       ],
     );
   }
@@ -194,9 +209,10 @@ class _SectionHeader extends StatelessWidget {
 
 /// 하루치 메일을 발신자별로 다시 묶어 보여준다.
 class _DayMessages extends StatefulWidget {
-  const _DayMessages({required this.day});
+  const _DayMessages({super.key, required this.day, required this.filter});
 
   final DateTime day;
+  final MailFilter filter;
 
   @override
   State<_DayMessages> createState() => _DayMessagesState();
@@ -210,7 +226,7 @@ class _DayMessagesState extends State<_DayMessages> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _messages ??= RepositoryScope.of(context).repository
-        .watchMessagesOfDay(widget.day);
+        .watchMessagesOfDay(widget.day, widget.filter);
   }
 
   @override

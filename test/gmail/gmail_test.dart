@@ -152,22 +152,24 @@ void main() {
           ),
         },
       };
-      expect(
-        extractBodyText({
-          'payload': {
-            'mimeType': 'multipart/alternative',
-            'parts': [
-              {
-                'mimeType': 'text/plain',
-                'body': {'data': encode('안녕하세요\n본문입니다\n')},
-              },
-              html,
-            ],
-          },
-        }),
-        '안녕하세요\n본문입니다',
-      );
-      expect(extractBodyText({'payload': html}), '첫 줄 & 둘째\n다음\n줄');
+      final both = extractBody({
+        'payload': {
+          'mimeType': 'multipart/alternative',
+          'parts': [
+            {
+              'mimeType': 'text/plain',
+              'body': {'data': encode('안녕하세요\n본문입니다\n')},
+            },
+            html,
+          ],
+        },
+      });
+      expect(both.text, '안녕하세요\n본문입니다');
+      expect(both.html, contains('<p>첫 줄'));
+
+      final htmlOnly = extractBody({'payload': html});
+      expect(htmlOnly.text, '첫 줄 & 둘째\n다음\n줄');
+      expect(htmlOnly.html, isNotNull);
     });
   });
 

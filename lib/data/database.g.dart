@@ -1454,12 +1454,318 @@ class PendingActionsCompanion extends UpdateCompanion<PendingAction> {
   }
 }
 
+class $MessageBodiesTable extends MessageBodies
+    with TableInfo<$MessageBodiesTable, MessageBody> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MessageBodiesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+    'body',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _htmlMeta = const VerificationMeta('html');
+  @override
+  late final GeneratedColumn<String> html = GeneratedColumn<String>(
+    'html',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [accountId, id, body, html];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'message_bodies';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MessageBody> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('body')) {
+      context.handle(
+        _bodyMeta,
+        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bodyMeta);
+    }
+    if (data.containsKey('html')) {
+      context.handle(
+        _htmlMeta,
+        html.isAcceptableOrUnknown(data['html']!, _htmlMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {accountId, id};
+  @override
+  MessageBody map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MessageBody(
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      body: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body'],
+      )!,
+      html: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}html'],
+      ),
+    );
+  }
+
+  @override
+  $MessageBodiesTable createAlias(String alias) {
+    return $MessageBodiesTable(attachedDatabase, alias);
+  }
+}
+
+class MessageBody extends DataClass implements Insertable<MessageBody> {
+  final String accountId;
+  final String id;
+  final String body;
+  final String? html;
+  const MessageBody({
+    required this.accountId,
+    required this.id,
+    required this.body,
+    this.html,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['account_id'] = Variable<String>(accountId);
+    map['id'] = Variable<String>(id);
+    map['body'] = Variable<String>(body);
+    if (!nullToAbsent || html != null) {
+      map['html'] = Variable<String>(html);
+    }
+    return map;
+  }
+
+  MessageBodiesCompanion toCompanion(bool nullToAbsent) {
+    return MessageBodiesCompanion(
+      accountId: Value(accountId),
+      id: Value(id),
+      body: Value(body),
+      html: html == null && nullToAbsent ? const Value.absent() : Value(html),
+    );
+  }
+
+  factory MessageBody.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MessageBody(
+      accountId: serializer.fromJson<String>(json['accountId']),
+      id: serializer.fromJson<String>(json['id']),
+      body: serializer.fromJson<String>(json['body']),
+      html: serializer.fromJson<String?>(json['html']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'accountId': serializer.toJson<String>(accountId),
+      'id': serializer.toJson<String>(id),
+      'body': serializer.toJson<String>(body),
+      'html': serializer.toJson<String?>(html),
+    };
+  }
+
+  MessageBody copyWith({
+    String? accountId,
+    String? id,
+    String? body,
+    Value<String?> html = const Value.absent(),
+  }) => MessageBody(
+    accountId: accountId ?? this.accountId,
+    id: id ?? this.id,
+    body: body ?? this.body,
+    html: html.present ? html.value : this.html,
+  );
+  MessageBody copyWithCompanion(MessageBodiesCompanion data) {
+    return MessageBody(
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      id: data.id.present ? data.id.value : this.id,
+      body: data.body.present ? data.body.value : this.body,
+      html: data.html.present ? data.html.value : this.html,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MessageBody(')
+          ..write('accountId: $accountId, ')
+          ..write('id: $id, ')
+          ..write('body: $body, ')
+          ..write('html: $html')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(accountId, id, body, html);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MessageBody &&
+          other.accountId == this.accountId &&
+          other.id == this.id &&
+          other.body == this.body &&
+          other.html == this.html);
+}
+
+class MessageBodiesCompanion extends UpdateCompanion<MessageBody> {
+  final Value<String> accountId;
+  final Value<String> id;
+  final Value<String> body;
+  final Value<String?> html;
+  final Value<int> rowid;
+  const MessageBodiesCompanion({
+    this.accountId = const Value.absent(),
+    this.id = const Value.absent(),
+    this.body = const Value.absent(),
+    this.html = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MessageBodiesCompanion.insert({
+    required String accountId,
+    required String id,
+    required String body,
+    this.html = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : accountId = Value(accountId),
+       id = Value(id),
+       body = Value(body);
+  static Insertable<MessageBody> custom({
+    Expression<String>? accountId,
+    Expression<String>? id,
+    Expression<String>? body,
+    Expression<String>? html,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (accountId != null) 'account_id': accountId,
+      if (id != null) 'id': id,
+      if (body != null) 'body': body,
+      if (html != null) 'html': html,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MessageBodiesCompanion copyWith({
+    Value<String>? accountId,
+    Value<String>? id,
+    Value<String>? body,
+    Value<String?>? html,
+    Value<int>? rowid,
+  }) {
+    return MessageBodiesCompanion(
+      accountId: accountId ?? this.accountId,
+      id: id ?? this.id,
+      body: body ?? this.body,
+      html: html ?? this.html,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (html.present) {
+      map['html'] = Variable<String>(html.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MessageBodiesCompanion(')
+          ..write('accountId: $accountId, ')
+          ..write('id: $id, ')
+          ..write('body: $body, ')
+          ..write('html: $html, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $MessagesTable messages = $MessagesTable(this);
   late final $SyncStatesTable syncStates = $SyncStatesTable(this);
   late final $PendingActionsTable pendingActions = $PendingActionsTable(this);
+  late final $MessageBodiesTable messageBodies = $MessageBodiesTable(this);
   late final Index idxMessagesReceived = Index(
     'idx_messages_received',
     'CREATE INDEX idx_messages_received ON messages (received_at)',
@@ -1476,6 +1782,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     messages,
     syncStates,
     pendingActions,
+    messageBodies,
     idxMessagesReceived,
     idxMessagesSender,
   ];
@@ -2238,6 +2545,196 @@ typedef $$PendingActionsTableProcessedTableManager =
       PendingAction,
       PrefetchHooks Function()
     >;
+typedef $$MessageBodiesTableCreateCompanionBuilder =
+    MessageBodiesCompanion Function({
+      required String accountId,
+      required String id,
+      required String body,
+      Value<String?> html,
+      Value<int> rowid,
+    });
+typedef $$MessageBodiesTableUpdateCompanionBuilder =
+    MessageBodiesCompanion Function({
+      Value<String> accountId,
+      Value<String> id,
+      Value<String> body,
+      Value<String?> html,
+      Value<int> rowid,
+    });
+
+class $$MessageBodiesTableFilterComposer
+    extends Composer<_$AppDatabase, $MessageBodiesTable> {
+  $$MessageBodiesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get html => $composableBuilder(
+    column: $table.html,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MessageBodiesTableOrderingComposer
+    extends Composer<_$AppDatabase, $MessageBodiesTable> {
+  $$MessageBodiesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get html => $composableBuilder(
+    column: $table.html,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MessageBodiesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MessageBodiesTable> {
+  $$MessageBodiesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<String> get html =>
+      $composableBuilder(column: $table.html, builder: (column) => column);
+}
+
+class $$MessageBodiesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MessageBodiesTable,
+          MessageBody,
+          $$MessageBodiesTableFilterComposer,
+          $$MessageBodiesTableOrderingComposer,
+          $$MessageBodiesTableAnnotationComposer,
+          $$MessageBodiesTableCreateCompanionBuilder,
+          $$MessageBodiesTableUpdateCompanionBuilder,
+          (
+            MessageBody,
+            BaseReferences<_$AppDatabase, $MessageBodiesTable, MessageBody>,
+          ),
+          MessageBody,
+          PrefetchHooks Function()
+        > {
+  $$MessageBodiesTableTableManager(_$AppDatabase db, $MessageBodiesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MessageBodiesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MessageBodiesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MessageBodiesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> accountId = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> body = const Value.absent(),
+                Value<String?> html = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MessageBodiesCompanion(
+                accountId: accountId,
+                id: id,
+                body: body,
+                html: html,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String accountId,
+                required String id,
+                required String body,
+                Value<String?> html = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MessageBodiesCompanion.insert(
+                accountId: accountId,
+                id: id,
+                body: body,
+                html: html,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MessageBodiesTable, MessageBody>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $MessageBodiesTable,
+                    MessageBody
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MessageBodiesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MessageBodiesTable,
+      MessageBody,
+      $$MessageBodiesTableFilterComposer,
+      $$MessageBodiesTableOrderingComposer,
+      $$MessageBodiesTableAnnotationComposer,
+      $$MessageBodiesTableCreateCompanionBuilder,
+      $$MessageBodiesTableUpdateCompanionBuilder,
+      (
+        MessageBody,
+        BaseReferences<_$AppDatabase, $MessageBodiesTable, MessageBody>,
+      ),
+      MessageBody,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2248,4 +2745,6 @@ class $AppDatabaseManager {
       $$SyncStatesTableTableManager(_db, _db.syncStates);
   $$PendingActionsTableTableManager get pendingActions =>
       $$PendingActionsTableTableManager(_db, _db.pendingActions);
+  $$MessageBodiesTableTableManager get messageBodies =>
+      $$MessageBodiesTableTableManager(_db, _db.messageBodies);
 }

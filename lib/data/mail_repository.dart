@@ -100,21 +100,57 @@ class MailRepository {
     await syncInitial();
   }
 
-  Stream<List<DaySummary>> watchDaySummaries() =>
-      db.watchDaySummaries(accountId);
+  Stream<List<DaySummary>> watchDaySummaries([
+    MailFilter filter = const MailFilter(),
+  ]) => db.watchDaySummaries(accountId, filter);
 
   /// 현지 날짜 [day] 하루 동안 받은 메일.
-  Stream<List<Message>> watchMessagesOfDay(DateTime day) {
+  Stream<List<Message>> watchMessagesOfDay(
+    DateTime day, [
+    MailFilter filter = const MailFilter(),
+  ]) {
     final start = DateTime(day.year, day.month, day.day);
     final end = DateTime(day.year, day.month, day.day + 1);
-    return db.watchMessagesBetween(accountId, start, end);
+    return db.watchMessagesBetween(accountId, start, end, filter);
   }
 
-  Stream<List<SenderSummary>> watchSenderSummaries(SenderSort sort) =>
-      db.watchSenderSummaries(accountId, sort);
+  Stream<List<SenderSummary>> watchSenderSummaries(
+    SenderSort sort, {
+    MailFilter filter = const MailFilter(),
+    bool byDomain = false,
+  }) => db.watchSenderSummaries(
+    accountId,
+    sort,
+    filter: filter,
+    byDomain: byDomain,
+  );
 
-  Stream<List<Message>> watchMessagesFromSender(String senderEmail) =>
-      db.watchMessagesFromSender(accountId, senderEmail);
+  Stream<List<Message>> watchMessagesFromSender(
+    String sender, {
+    MailFilter filter = const MailFilter(),
+    bool byDomain = false,
+  }) => db.watchMessagesFromSender(
+    accountId,
+    sender,
+    filter: filter,
+    byDomain: byDomain,
+  );
+
+  /// 메일 본문. 한 번 받은 본문은 기기에 보관해 두고 다시 쓴다.
+  Future<MailBody> loadBody(String messageId) async {
+    final cached = await db.cachedBody(accountId, messageId);
+    if (cached != null) return MailBody(text: cached.body, html: cached.html);
+    final body = await source.fetchBody(messageId);
+    await db.cacheBody(
+      MessageBody(
+        accountId: accountId,
+        id: messageId,
+        body: body.text,
+        html: body.html,
+      ),
+    );
+    return body;
+  }
 
   Stream<int> watchMessageCount() => db.watchMessageCount(accountId);
 
