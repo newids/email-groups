@@ -19,8 +19,8 @@ DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 ; 관리자 권한 없이 현재 사용자 계정에만 설치한다.
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\build\windows\installer
 OutputBaseFilename=email-groups-setup-{#AppVersion}
 SetupIconFile=..\runner\resources\app_icon.ico

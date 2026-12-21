@@ -2,7 +2,7 @@
 
 Android, iOS, Linux, macOS, Windows에서 이 앱을 빌드하는 방법을 정리한 문서다. Google 로그인에 쓰는 클라이언트 ID를 발급받는 절차는 [GMAIL_SETUP.md](GMAIL_SETUP.md)에 있다.
 
-이 문서의 명령 가운데 실제로 실행해 확인한 것은 Linux 디버그 빌드와 `flutter analyze`, `flutter test`뿐이다. 나머지 플랫폼은 Flutter의 표준 절차를 이 프로젝트에 맞춰 적은 것이며, 아직 빌드해 보지 않았다.
+이 문서의 명령 가운데 실제로 실행해 확인한 것은 Linux 디버그 빌드, GitHub Actions에서 돌린 Windows 릴리스 빌드와 설치 파일 생성, 그리고 `flutter analyze`와 `flutter test`다. 나머지 플랫폼은 Flutter의 표준 절차를 이 프로젝트에 맞춰 적은 것이며, 아직 빌드해 보지 않았다.
 
 ## 현재 준비 상태
 
@@ -12,7 +12,7 @@ Android, iOS, Linux, macOS, Windows에서 이 앱을 빌드하는 방법을 정�
 | iOS | `ios/` | macOS | 폴더 있음, 빌드 미확인 |
 | Linux | `linux/` | Linux | 디버그 빌드와 실행 확인 |
 | macOS | `macos/` | macOS | 폴더 있음, 빌드 미확인 |
-| Windows | `windows/` | Windows | 폴더 있음, 빌드 미확인 |
+| Windows | `windows/` | Windows | GitHub Actions에서 릴리스 빌드와 설치 파일 생성 확인, 실행은 미확인 |
 
 ## 공통 준비
 
@@ -222,9 +222,35 @@ flutter run -d windows --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클�
 flutter build windows --release --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클라이언트 ID> --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
 ```
 
-결과물은 `build\windows\x64\runner\Release\` 폴더다. 실행 파일과 DLL, `data` 폴더가 함께 있어야 하므로 폴더째로 옮긴다. 받는 쪽 컴퓨터에 Visual C++ 재배포 가능 패키지가 없으면 실행되지 않을 수 있다. 설치 파일(MSIX 등)은 아직 정하지 않았다.
+결과물은 `build\windows\x64\runner\Release\` 폴더다. 실행 파일과 DLL, `data` 폴더가 함께 있어야 하므로 폴더째로 옮긴다. 받는 쪽 컴퓨터에 Visual C++ 재배포 가능 패키지가 없으면 실행되지 않으므로, `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`을 `C:\Windows\System32`에서 이 폴더로 복사해 함께 넣는다.
 
-로그인할 때 Windows 방화벽이 로컬 주소 접속을 묻는 창을 띄울 수 있다. 실제로 뜨는지는 확인하지 못했다.
+### 설치 파일
+
+[Inno Setup](https://jrsoftware.org/isinfo.php) 6으로 만든다. 스크립트는 `windows/installer/email_groups.iss`다. 앱을 빌드한 뒤 저장소 최상위에서 실행한다.
+
+```sh
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 windows\installer\email_groups.iss
+```
+
+결과물은 `build\windows\installer\email-groups-setup-<버전>.exe`다. 설치 파일의 동작은 다음과 같다.
+
+- 관리자 권한 없이 현재 사용자 계정에만 설치한다.
+- 시작 메뉴에 "메일 묶어보기" 바로가기를 만들고, 바탕 화면 바로가기는 고르면 만든다.
+- Windows의 앱 목록에서 제거할 수 있다.
+- 스크립트의 `AppId`는 설치된 앱을 구분하는 값이다. 바꾸면 새 버전이 이전 버전 위에 덮어 설치되지 않는다.
+
+설치 파일에 코드 서명을 하지 않았으므로, 내려받아 실행하면 Windows가 "알 수 없는 게시자" 경고를 띄운다. 공개 배포 전에 코드 서명 인증서가 필요하다.
+
+### GitHub Actions에서 빌드하기
+
+`.github/workflows/windows.yml`이 위 과정을 Windows 실행기에서 그대로 돌린다. PR, `v`로 시작하는 태그 푸시, 수동 실행에서 돈다. 실행 화면의 Artifacts에서 두 가지를 내려받을 수 있다.
+
+- `windows-installer`: 설치 파일
+- `windows-portable`: 설치 없이 실행하는 폴더
+
+Google 로그인이 되는 빌드를 만들려면 저장소 Settings > Secrets and variables > Actions에 `GOOGLE_DESKTOP_CLIENT_ID`와 `GOOGLE_DESKTOP_CLIENT_SECRET`를 등록한다. 등록하지 않으면 샘플 데이터만 쓸 수 있는 빌드가 된다. 이 값은 실행 파일 안에 들어가므로, 설치 파일을 받은 사람은 꺼내 볼 수 있다.
+
+빌드와 설치 파일 생성까지 확인했고, 만든 설치 파일을 Windows에서 설치해 실행해 보지는 못했다. 로그인할 때 Windows 방화벽이 로컬 주소 접속을 묻는 창을 띄우는지도 확인하지 못했다.
 
 ## 데스크톱 창 설정
 
