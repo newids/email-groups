@@ -72,7 +72,16 @@ class SecureTokenStore implements TokenStore {
   const SecureTokenStore();
 
   static const _key = 'google_desktop_auth';
-  static const _storage = FlutterSecureStorage();
+
+  /// 서명 팀 없이 빌드한 macOS 앱은 Keychain Sharing 권한을 쓸 수 없다.
+  /// 그런 빌드에서는 `--dart-define=MACOS_LEGACY_KEYCHAIN=true`를 넘겨
+  /// 이 권한이 필요 없는 예전 방식의 키체인에 보관한다.
+  static const _legacyMacKeychain = bool.fromEnvironment(
+    'MACOS_LEGACY_KEYCHAIN',
+  );
+  static const _storage = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: !_legacyMacKeychain),
+  );
 
   @override
   Future<String?> read() async {
