@@ -1,0 +1,72 @@
+# Windows 앱을 빌드하고 설치 파일을 만든다.
+# 결과물은 실행 화면의 Artifacts에서 내려받는다.
+name: Windows build
+
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build
+        shell: pwsh
+        env:
+          # 저장소 Secrets에 값이 없으면 로그인 없이 샘플 데이터만 쓸 수 있는 빌드가 된다.
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: >
+          flutter build windows --release
+          "--dart-define=GOOGLE_DESKTOP_CLIENT_ID=$env:GOOGLE_DESKTOP_CLIENT_ID"
+          "--dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=$env:GOOGLE_DESKTOP_CLIENT_SECRET"
+
+      - name: Add Visual C++ runtime
+        shell: pwsh
+        run: |
+          # 받는 컴퓨터에 Visual C++ 재배포 가능 패키지가 없어도 실행되도록 함께 넣는다.
+          $out = "build\windows\x64\runner\Release"
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item "$env:SystemRoot\System32\$dll" $out
+          }
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" windows\installer\email_groups.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem build\windows\installer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: build/windows/installer/*.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error
