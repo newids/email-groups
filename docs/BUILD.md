@@ -122,7 +122,7 @@ Google 로그인은 서명 키의 SHA-1 지문으로 앱을 확인한다. 디버
 
 ### 빌드 전 설정
 
-- `ios/Runner/Info.plist`에 iOS 클라이언트 ID를 뒤집은 값을 URL 스킴으로 등록한다. 방법은 [GMAIL_SETUP.md](GMAIL_SETUP.md)의 "iOS 추가 설정"에 있다. 아직 등록하지 않았다.
+- `ios/Flutter/GoogleAuth.xcconfig.example`을 `ios/Flutter/GoogleAuth.xcconfig`로 복사하고 iOS 클라이언트 ID를 뒤집은 값을 적는다. Google 로그인 뒤 앱으로 돌아오는 URL 스킴으로 쓰인다. 자세한 내용은 [GMAIL_SETUP.md](GMAIL_SETUP.md)의 "iOS 추가 설정"에 있다.
 - `ios/Runner.xcworkspace`를 Xcode로 열고 Runner 대상의 Signing & Capabilities에서 팀을 고른다.
 
 ### 실행과 빌드

@@ -34,21 +34,16 @@
 
 ## 3. iOS 추가 설정
 
-`ios/Runner/Info.plist`에 iOS 클라이언트 ID를 뒤집은 값을 URL 스킴으로 등록한다. 클라이언트 ID가 `1234-abcd.apps.googleusercontent.com`이면 다음과 같다.
+Google 로그인이 끝나면 iOS 클라이언트 ID를 뒤집은 값을 URL 스킴으로 써서 앱으로 돌아온다. `ios/Runner/Info.plist`에는 이 스킴이 `$(GOOGLE_REVERSED_CLIENT_ID)`로 등록되어 있고, 실제 값은 저장소에 올리지 않는 파일에 적는다.
 
-```xml
-<key>CFBundleURLTypes</key>
-<array>
-  <dict>
-    <key>CFBundleTypeRole</key>
-    <string>Editor</string>
-    <key>CFBundleURLSchemes</key>
-    <array>
-      <string>com.googleusercontent.apps.1234-abcd</string>
-    </array>
-  </dict>
-</array>
+1. `ios/Flutter/GoogleAuth.xcconfig.example`을 `ios/Flutter/GoogleAuth.xcconfig`로 복사한다.
+2. 값을 자기 클라이언트 ID에 맞게 바꾼다. 클라이언트 ID가 `1234-abcd.apps.googleusercontent.com`이면 다음과 같다.
+
 ```
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.1234-abcd
+```
+
+`GoogleAuth.xcconfig`가 없으면 자리만 채우는 값(`com.googleusercontent.apps.unset`)이 들어가 빌드는 되지만, 로그인한 뒤 앱으로 돌아오지 못한다. 이 설정은 macOS가 없는 환경에서 작성해 실제 빌드로 확인하지 못했다.
 
 ## 4. 실행
 

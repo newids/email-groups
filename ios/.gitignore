@@ -32,3 +32,6 @@ Runner/GeneratedPluginRegistrant.*
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# Google 로그인 URL 스킴. 예시는 GoogleAuth.xcconfig.example.
+Flutter/GoogleAuth.xcconfig
