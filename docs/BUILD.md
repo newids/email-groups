@@ -180,10 +180,18 @@ macOS 앱은 기본적으로 샌드박스에서 실행되어 네트워크를 쓸
 
 `network.client`는 Gmail 서버에 접속하는 데, `network.server`는 로그인 결과를 로컬 주소로 받는 데 필요하다.
 
+같은 두 파일에 Keychain Sharing 권한(`keychain-access-groups`, 빈 목록)도 추가해 두었다. 보안 저장소 플러그인이 키체인에 로그인 토큰을 보관하는 데 필요하다고 안내하는 설정이다. 다른 앱과 키체인 항목을 나눠 쓰지 않으므로 그룹 이름은 넣지 않았다.
+
+이 권한에는 다음 제약이 따른다.
+
+- 프로비저닝 프로필이 있어야 하므로 Xcode에서 서명 팀을 골라야 빌드한 앱이 실행된다.
+- 무료 Apple 계정으로 서명하면 빌드한 Mac에서만 실행된다. 다른 Mac에 나눠 주려면 유료 Apple Developer Program 계정이 필요하다.
+
+이 제약을 피하려면 두 파일에서 `keychain-access-groups`를 빼고, `lib/auth/token_store.dart`의 `SecureTokenStore`가 macOS에서 `MacOsOptions(usesDataProtectionKeychain: false)`를 쓰도록 바꾸면 된다. 이 경우 예전 방식의 키체인에 보관하며 프로비저닝 프로필이 필요 없다. 지금은 적용하지 않았다.
+
 ### 빌드 전에 할 일
 
 - `macos/Runner.xcworkspace`를 Xcode로 열고 Runner 대상의 Signing & Capabilities에서 팀을 고른다.
-- 같은 화면에서 Keychain Sharing 기능을 추가한다. 보안 저장소 플러그인이 키체인에 토큰을 보관할 때 이 권한이 없으면 저장이 실패할 수 있다. 팀 서명이 있어야 추가할 수 있어서 저장소에는 넣지 않았고, 실제로 필요한지는 빌드해 보며 확인해야 한다.
 
 ### 실행과 빌드
 
