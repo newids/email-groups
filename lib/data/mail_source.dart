@@ -26,6 +26,26 @@ class MailDelta {
   final String cursor;
 }
 
+/// 증분 동기화 시작점이 너무 오래되어 쓸 수 없을 때 던진다.
+/// 이 경우 처음부터 다시 받아야 한다.
+class CursorExpiredException implements Exception {
+  const CursorExpiredException();
+
+  @override
+  String toString() => '동기화 기록이 만료되었습니다.';
+}
+
+/// 로그인이 풀렸거나 권한이 없어 다시 로그인해야 할 때 던진다.
+class AuthRequiredException implements Exception {
+  const AuthRequiredException([this.detail]);
+
+  final String? detail;
+
+  @override
+  String toString() =>
+      detail == null ? '다시 로그인해야 합니다.' : '다시 로그인해야 합니다. ($detail)';
+}
+
 /// 메일 서비스별 구현이 따르는 인터페이스.
 /// 화면과 묶기 로직은 이 인터페이스와 로컬 DB만 사용한다.
 abstract class MailSource {

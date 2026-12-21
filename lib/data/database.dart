@@ -201,6 +201,25 @@ class AppDatabase extends _$AppDatabase {
     await batch((b) => b.insertAllOnConflictUpdate(messages, rows));
   }
 
+  Future<void> deleteMessages(String accountId, List<String> ids) async {
+    // SQLite의 변수 개수 제한을 넘지 않게 나눠서 지운다.
+    for (var i = 0; i < ids.length; i += 500) {
+      final end = i + 500 > ids.length ? ids.length : i + 500;
+      await (delete(messages)..where(
+            (m) =>
+                m.accountId.equals(accountId) & m.id.isIn(ids.sublist(i, end)),
+          ))
+          .go();
+    }
+  }
+
+  Future<String?> syncCursor(String accountId) async {
+    final state = await (select(
+      syncStates,
+    )..where((s) => s.accountId.equals(accountId))).getSingleOrNull();
+    return state?.cursor;
+  }
+
   Future<void> deleteAccountData(String accountId) async {
     await transaction(() async {
       await (delete(

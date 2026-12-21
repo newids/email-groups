@@ -63,16 +63,19 @@ class _DateTabState extends State<DateTab> {
                 final first = sections.first;
                 if (first is DaySection) _expanded.add(_dayKey(first.day));
               }
-              return ListView.builder(
-                padding: const EdgeInsets.only(bottom: 24),
-                itemCount: sections.length,
-                itemBuilder: (context, index) {
-                  final section = sections[index];
-                  return switch (section) {
-                    DaySection() => _buildDay(section, now),
-                    MonthSection() => _buildMonth(section, now),
-                  };
-                },
+              return RefreshIndicator(
+                onRefresh: RepositoryScope.of(context).repository.sync,
+                child: ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  itemCount: sections.length,
+                  itemBuilder: (context, index) {
+                    final section = sections[index];
+                    return switch (section) {
+                      DaySection() => _buildDay(section, now),
+                      MonthSection() => _buildMonth(section, now),
+                    };
+                  },
+                ),
               );
             },
           ),

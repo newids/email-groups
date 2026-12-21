@@ -84,45 +84,48 @@ class _SenderTabState extends State<SenderTab> {
               if (senders.isEmpty) {
                 return const EmptyNotice('받은편지함에 메일이 없습니다.');
               }
-              return ListView.separated(
-                padding: const EdgeInsets.only(bottom: 24),
-                itemCount: senders.length,
-                separatorBuilder: (_, _) => const Divider(indent: 68),
-                itemBuilder: (context, index) {
-                  final sender = senders[index];
-                  return ListTile(
-                    leading: SenderAvatar(
-                      email: sender.email,
-                      name: sender.name,
-                      radius: 20,
-                    ),
-                    title: Text(
-                      sender.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: sender.unread > 0
-                            ? FontWeight.w700
-                            : FontWeight.w400,
+              return RefreshIndicator(
+                onRefresh: RepositoryScope.of(context).repository.sync,
+                child: ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  itemCount: senders.length,
+                  separatorBuilder: (_, _) => const Divider(indent: 68),
+                  itemBuilder: (context, index) {
+                    final sender = senders[index];
+                    return ListTile(
+                      leading: SenderAvatar(
+                        email: sender.email,
+                        name: sender.name,
+                        radius: 20,
                       ),
-                    ),
-                    subtitle: Text(
-                      '${sender.email}\n${sender.count}통 · 최근 '
-                      '${shortDateLabel(sender.lastReceivedAt, now)}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    isThreeLine: true,
-                    trailing: sender.unread > 0
-                        ? UnreadBadge(sender.unread)
-                        : null,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SenderDetailScreen(sender: sender),
+                      title: Text(
+                        sender.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: sender.unread > 0
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                        ),
                       ),
-                    ),
-                  );
-                },
+                      subtitle: Text(
+                        '${sender.email}\n${sender.count}통 · 최근 '
+                        '${shortDateLabel(sender.lastReceivedAt, now)}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      isThreeLine: true,
+                      trailing: sender.unread > 0
+                          ? UnreadBadge(sender.unread)
+                          : null,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SenderDetailScreen(sender: sender),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               );
             },
           ),

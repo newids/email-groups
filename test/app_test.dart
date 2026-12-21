@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:email_groups/app.dart';
+import 'package:email_groups/auth/session_controller.dart';
 import 'package:email_groups/data/database.dart';
 import 'package:email_groups/data/fake_mail_source.dart';
 import 'package:email_groups/data/mail_repository.dart';
@@ -17,7 +18,10 @@ void main() {
     await tester.runAsync(repository.syncInitial);
 
     await tester.pumpWidget(
-      EmailGroupsApp(repository: repository, now: () => now),
+      EmailGroupsApp(
+        session: SessionController.withRepository(repository),
+        now: () => now,
+      ),
     );
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     for (var i = 0; i < 5; i++) {

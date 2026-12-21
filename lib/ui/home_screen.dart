@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/mail_repository.dart';
+import '../data/mail_source.dart';
 import 'date_tab.dart';
 import 'repository_scope.dart';
 import 'sender_tab.dart';
+import 'session_scope.dart';
 import 'settings_tab.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -14,74 +17,161 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
-  Future<void>? _initialSync;
+  MailRepository? _repository;
+  Stream<int>? _count;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _initialSync ??= RepositoryScope.of(context).repository.syncIfEmpty();
+    if (_repository == null) {
+      final repository = RepositoryScope.of(context).repository;
+      _repository = repository;
+      _count = repository.watchMessageCount();
+      // 앱을 열 때마다 서버와 맞춘다. 결과는 status로 전달된다.
+      repository.sync();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<void>(
-      future: _initialSync,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('메일을 불러오지 못했습니다.\n${snapshot.error}'),
+    final repository = _repository!;
+    return ValueListenableBuilder<SyncStatus>(
+      valueListenable: repository.status,
+      builder: (context, status, _) => StreamBuilder<int>(
+        stream: _count,
+        builder: (context, snapshot) {
+          final count = snapshot.data;
+          // 보여줄 메일이 아직 없으면 전체 화면으로 진행 상황이나 오류를 알린다.
+          if (count == null || (count == 0 && status.syncing)) {
+            return const Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 16),
+                    Text('메일 목록을 불러오는 중입니다'),
+                  ],
+                ),
               ),
-            ),
-          );
-        }
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(
+            );
+          }
+          if (count == 0 && status.error != null) {
+            return _SyncErrorScreen(
+              error: status.error!,
+              onRetry: repository.sync,
+            );
+          }
+          return Scaffold(
+            body: SafeArea(
+              bottom: false,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 16),
-                  Text('메일 목록을 불러오는 중입니다'),
+                  if (status.syncing)
+                    const LinearProgressIndicator(minHeight: 2)
+                  else if (status.error != null)
+                    _SyncErrorBar(
+                      error: status.error!,
+                      onRetry: repository.sync,
+                    ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _index,
+                      children: const [DateTab(), SenderTab(), SettingsTab()],
+                    ),
+                  ),
                 ],
               ),
             ),
-          );
-        }
-        return Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: IndexedStack(
-              index: _index,
-              children: const [DateTab(), SenderTab(), SettingsTab()],
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.calendar_today_outlined),
+                  selectedIcon: Icon(Icons.calendar_today),
+                  label: '날짜별',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.people_outline),
+                  selectedIcon: Icon(Icons.people),
+                  label: '발신자별',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings),
+                  label: '설정',
+                ),
+              ],
             ),
-          ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: (i) => setState(() => _index = i),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.calendar_today_outlined),
-                selectedIcon: Icon(Icons.calendar_today),
-                label: '날짜별',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.people_outline),
-                selectedIcon: Icon(Icons.people),
-                label: '발신자별',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings),
-                label: '설정',
+          );
+        },
+      ),
+    );
+  }
+}
+
+String _describe(Object error) => error is AuthRequiredException
+    ? 'Google 로그인이 만료되었습니다. 로그아웃한 뒤 다시 로그인해 주세요.'
+    : '메일을 불러오지 못했습니다.\n$error';
+
+class _SyncErrorScreen extends StatelessWidget {
+  const _SyncErrorScreen({required this.error, required this.onRetry});
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_describe(error), textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: onRetry, child: const Text('다시 시도')),
+              TextButton(
+                onPressed: SessionScope.of(context).signOut,
+                child: const Text('로그아웃'),
               ),
             ],
           ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+}
+
+class _SyncErrorBar extends StatelessWidget {
+  const _SyncErrorBar({required this.error, required this.onRetry});
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                _describe(error),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: scheme.onErrorContainer),
+              ),
+            ),
+            TextButton(onPressed: onRetry, child: const Text('다시 시도')),
+          ],
+        ),
+      ),
     );
   }
 }

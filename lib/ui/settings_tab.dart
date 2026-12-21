@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/mail_repository.dart';
 import 'repository_scope.dart';
+import 'session_scope.dart';
 import 'widgets.dart';
 
 class SettingsTab extends StatefulWidget {
@@ -33,6 +34,7 @@ class _SettingsTabState extends State<SettingsTab> {
   @override
   Widget build(BuildContext context) {
     final repository = RepositoryScope.of(context).repository;
+    final session = SessionScope.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -73,6 +75,13 @@ class _SettingsTabState extends State<SettingsTab> {
                       )
                     : null,
                 onTap: () => _resync(repository),
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: Text(session.isSampleAccount ? '샘플 데이터 닫기' : '로그아웃'),
+                subtitle: const Text('이 기기에 저장한 메일 목록도 함께 지웁니다'),
+                enabled: !_busy,
+                onTap: session.signOut,
               ),
             ],
           ),
