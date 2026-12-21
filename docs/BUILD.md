@@ -2,7 +2,7 @@
 
 Android, iOS, Linux, macOS, Windows에서 이 앱을 빌드하는 방법을 정리한 문서다. Google 로그인에 쓰는 클라이언트 ID를 발급받는 절차는 [GMAIL_SETUP.md](GMAIL_SETUP.md)에 있다.
 
-이 문서의 명령 가운데 실제로 실행해 확인한 것은 Linux 디버그 빌드, GitHub Actions에서 돌린 Windows 릴리스 빌드와 설치 파일 생성, 그리고 `flutter analyze`와 `flutter test`다. 나머지 플랫폼은 Flutter의 표준 절차를 이 프로젝트에 맞춰 적은 것이며, 아직 빌드해 보지 않았다.
+이 문서의 명령 가운데 실제로 실행해 확인한 것은 Linux 디버그 빌드, GitHub Actions에서 돌린 Windows·macOS 릴리스 빌드와 설치 파일 생성, 그리고 `flutter analyze`와 `flutter test`다. 나머지 플랫폼은 Flutter의 표준 절차를 이 프로젝트에 맞춰 적은 것이며, 아직 빌드해 보지 않았다.
 
 ## 현재 준비 상태
 
@@ -11,7 +11,7 @@ Android, iOS, Linux, macOS, Windows에서 이 앱을 빌드하는 방법을 정�
 | Android | `android/` | Linux, macOS, Windows | 폴더 있음, 빌드 미확인 |
 | iOS | `ios/` | macOS | 폴더 있음, 빌드 미확인 |
 | Linux | `linux/` | Linux | 디버그 빌드와 실행 확인 |
-| macOS | `macos/` | macOS | 폴더 있음, 빌드 미확인 |
+| macOS | `macos/` | macOS | GitHub Actions에서 릴리스 빌드, 10초 실행, DMG 생성 확인. 화면 동작은 미확인 |
 | Windows | `windows/` | Windows | GitHub Actions에서 릴리스 빌드와 설치 파일 생성 확인, 실행은 미확인 |
 
 ## 공통 준비
@@ -205,7 +205,44 @@ flutter build macos --release \
   --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
 ```
 
-결과물은 `build/macos/Build/Products/Release/` 아래의 `.app`이다. 다른 사람에게 나눠 주려면 Developer ID로 서명하고 Apple의 공증을 받아야 한다.
+결과물은 `build/macos/Build/Products/Release/email_groups.app`이다. Intel과 Apple Silicon에서 모두 실행되는 유니버설 앱으로 만들어진다.
+
+### 서명 팀 없이 빌드하기
+
+Xcode에서 서명 팀을 고르지 않으면 앱은 임시 서명(ad-hoc)으로 만들어진다. 이때 Keychain Sharing 권한이 남아 있으면 앱이 실행되지 않으므로, 권한을 빼고 예전 방식의 키체인을 쓰도록 빌드한다.
+
+```sh
+for f in macos/Runner/DebugProfile.entitlements macos/Runner/Release.entitlements; do
+  /usr/libexec/PlistBuddy -c "Delete :keychain-access-groups" "$f"
+done
+
+flutter build macos --release --dart-define=MACOS_LEGACY_KEYCHAIN=true \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클라이언트 ID> \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
+```
+
+권한을 뺀 entitlements 파일은 커밋하지 않는다. 임시 서명은 빌드할 때마다 달라지므로, 새 버전을 실행하면 macOS가 키체인 접근을 다시 물을 수 있다.
+
+### 설치 파일
+
+앱과 응용 프로그램 폴더 바로가기를 담은 DMG로 만든다. 받은 사람은 DMG를 열어 앱을 응용 프로그램 폴더로 끌어 놓는다.
+
+```sh
+stage=$(mktemp -d)
+cp -R build/macos/Build/Products/Release/email_groups.app "$stage/"
+ln -s /Applications "$stage/Applications"
+mkdir -p build/macos/installer
+hdiutil create -volname "메일 묶어보기" -srcfolder "$stage" -ov -format UDZO \
+  build/macos/installer/email-groups-1.0.0.dmg
+```
+
+Apple 개발자 서명과 공증이 없는 앱은 내려받아 열면 macOS가 실행을 막는다. 시스템 설정 > 개인정보 보호 및 보안에서 "그래도 열기"를 눌러야 실행된다. 경고 없이 나눠 주려면 유료 Apple Developer Program 계정의 Developer ID로 서명하고 Apple의 공증을 받아야 한다.
+
+### GitHub Actions에서 빌드하기
+
+`.github/workflows/macos.yml`이 서명 팀 없이 빌드하는 위 과정을 macOS 실행기에서 돌리고, 만든 앱을 10초간 실행해 바로 종료되지 않는지 본다. 도는 조건과 Secrets 설정은 Windows와 같다. 실행 화면의 Artifacts에서 `macos-dmg`를 내려받는다.
+
+빌드, 10초 실행, DMG 생성까지 확인했다. 화면이 제대로 나오는지, 로그인과 키체인 보관이 되는지, 내려받은 DMG를 다른 Mac에서 여는 과정은 확인하지 못했다.
 
 ## Windows
 
@@ -243,7 +280,7 @@ flutter build windows --release --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스�
 
 ### GitHub Actions에서 빌드하기
 
-`.github/workflows/windows.yml`이 위 과정을 Windows 실행기에서 그대로 돌린다. PR, `v`로 시작하는 태그 푸시, 수동 실행에서 돈다. 실행 화면의 Artifacts에서 두 가지를 내려받을 수 있다.
+`.github/workflows/windows.yml`이 위 과정을 Windows 실행기에서 그대로 돌린다. PR(문서만 바뀐 경우는 제외), `v`로 시작하는 태그 푸시, 수동 실행에서 돈다. 실행 화면의 Artifacts에서 두 가지를 내려받을 수 있다.
 
 - `windows-installer`: 설치 파일
 - `windows-portable`: 설치 없이 실행하는 폴더

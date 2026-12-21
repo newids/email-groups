@@ -5,6 +5,8 @@ name: macOS build
 
 on:
   pull_request:
+    # 문서만 바뀐 경우에는 돌리지 않는다.
+    paths-ignore: ['docs/**', '**/*.md']
   push:
     tags: ['v*']
   workflow_dispatch:
