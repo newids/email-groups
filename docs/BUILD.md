@@ -1,0 +1,222 @@
+# 플랫폼별 빌드 방법
+
+Android, iOS, Linux, macOS, Windows에서 이 앱을 빌드하는 방법을 정리한 문서다. Google 로그인에 쓰는 클라이언트 ID를 발급받는 절차는 [GMAIL_SETUP.md](GMAIL_SETUP.md)에 있다.
+
+이 문서의 명령 가운데 실제로 실행해 확인한 것은 Linux 디버그 빌드와 `flutter analyze`, `flutter test`뿐이다. 나머지 플랫폼은 Flutter의 표준 절차를 이 프로젝트에 맞춰 적은 것이며, 아직 빌드해 보지 않았다.
+
+## 현재 준비 상태
+
+| 플랫폼 | 프로젝트 폴더 | 빌드할 수 있는 컴퓨터 | 상태 |
+| --- | --- | --- | --- |
+| Android | `android/` | Linux, macOS, Windows | 폴더 있음, 빌드 미확인 |
+| iOS | `ios/` | macOS | 폴더 있음, 빌드 미확인 |
+| Linux | `linux/` | Linux | 디버그 빌드와 실행 확인 |
+| macOS | 없음 | macOS | 프로젝트 폴더부터 만들어야 함 |
+| Windows | 없음 | Windows | 프로젝트 폴더부터 만들어야 함 |
+
+## 공통 준비
+
+- Flutter 3.50 이상(Dart 3.14 이상)을 설치한다. `flutter doctor`로 플랫폼별 도구가 갖춰졌는지 볼 수 있다.
+- 저장소를 받은 뒤 한 번 실행한다.
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+```
+
+- `lib/data/database.dart`의 테이블을 바꾼 경우에만 생성 코드를 다시 만든다. 생성된 파일은 저장소에 들어 있으므로 평소에는 필요 없다.
+
+```sh
+dart run build_runner build
+```
+
+### 클라이언트 ID 전달
+
+클라이언트 ID는 저장소에 넣지 않고 빌드 명령의 `--dart-define`으로 넘긴다. `flutter run`과 `flutter build` 모두 같은 방식이다. 값을 넘기지 않고 빌드하면 로그인 버튼이 꺼지고 샘플 데이터로만 쓸 수 있다.
+
+| 플랫폼 | 넘길 값 |
+| --- | --- |
+| Android | `GOOGLE_SERVER_CLIENT_ID` (웹 애플리케이션 클라이언트 ID) |
+| iOS | `GOOGLE_IOS_CLIENT_ID` |
+| Linux, macOS, Windows | `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_DESKTOP_CLIENT_SECRET` |
+
+명령이 길어지면 값을 JSON 파일에 적고 `--dart-define-from-file=<파일>`로 넘길 수 있다. 이 파일은 저장소에 올리지 않는다.
+
+### 패키지 ID
+
+지금은 임시 값이다. 스토어에 올리기 전에 실제 값으로 바꿔야 하고, 바꾸면 Google Cloud의 OAuth 클라이언트도 새 값으로 다시 만들어야 한다.
+
+| 플랫폼 | 현재 값 | 바꾸는 곳 |
+| --- | --- | --- |
+| Android | `com.example.email_groups` | `android/app/build.gradle.kts`의 `namespace`, `applicationId` |
+| iOS | `com.example.emailGroups` | Xcode의 Runner 대상 > Bundle Identifier |
+
+### 버전
+
+`pubspec.yaml`의 `version: 1.0.0+1`에서 `+` 앞이 표시되는 버전, 뒤가 빌드 번호다. 스토어에 올릴 때마다 빌드 번호를 올린다.
+
+## Android
+
+### 필요한 것
+
+- Android Studio 또는 Android SDK 명령줄 도구, JDK 17
+- `flutter doctor --android-licenses`로 SDK 사용권 동의
+
+### 실행과 빌드
+
+```sh
+# 연결된 기기나 에뮬레이터에서 실행
+flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=<웹 클라이언트 ID>
+
+# 직접 설치할 APK
+flutter build apk --release --dart-define=GOOGLE_SERVER_CLIENT_ID=<웹 클라이언트 ID>
+
+# Play 스토어에 올릴 App Bundle
+flutter build appbundle --release --dart-define=GOOGLE_SERVER_CLIENT_ID=<웹 클라이언트 ID>
+```
+
+결과물 위치:
+
+- APK: `build/app/outputs/flutter-apk/app-release.apk`
+- App Bundle: `build/app/outputs/bundle/release/app-release.aab`
+
+### 서명
+
+지금은 릴리스 빌드도 디버그 키로 서명하도록 되어 있다(`android/app/build.gradle.kts`). 이 상태로는 Play 스토어에 올릴 수 없다. 배포 전에 할 일은 다음과 같다.
+
+1. `keytool`로 업로드 키를 만든다. 키 파일과 비밀번호는 저장소에 올리지 않는다.
+2. `android/key.properties`에 키 파일 위치와 비밀번호를 적고, 이 파일을 `.gitignore`에 추가한다.
+3. `android/app/build.gradle.kts`에 릴리스용 `signingConfigs`를 추가하고 `release` 빌드가 그것을 쓰게 한다.
+
+Google 로그인은 서명 키의 SHA-1 지문으로 앱을 확인한다. 디버그 키, 업로드 키, Play 앱 서명 키의 지문이 서로 다르므로, 쓰는 키마다 Google Cloud에 Android 클라이언트를 등록해야 한다. 지문은 `cd android && ./gradlew signingReport`로 볼 수 있다.
+
+## iOS
+
+### 필요한 것
+
+- macOS, Xcode, CocoaPods
+- 실제 기기에서 실행하거나 배포하려면 Apple 개발자 계정
+
+### 빌드 전 설정
+
+- `ios/Runner/Info.plist`에 iOS 클라이언트 ID를 뒤집은 값을 URL 스킴으로 등록한다. 방법은 [GMAIL_SETUP.md](GMAIL_SETUP.md)의 "iOS 추가 설정"에 있다. 아직 등록하지 않았다.
+- `ios/Runner.xcworkspace`를 Xcode로 열고 Runner 대상의 Signing & Capabilities에서 팀을 고른다.
+
+### 실행과 빌드
+
+```sh
+# 시뮬레이터나 연결된 기기에서 실행
+flutter run --dart-define=GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>
+
+# App Store에 올릴 파일
+flutter build ipa --release --dart-define=GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>
+```
+
+결과물은 `build/ios/ipa/` 아래에 생긴다. Xcode의 Organizer나 Transporter 앱으로 App Store Connect에 올린다.
+
+## Linux
+
+### 필요한 것
+
+Ubuntu 기준 패키지는 다음과 같다.
+
+```sh
+sudo apt-get install clang cmake ninja-build pkg-config \
+  libgtk-3-dev libsecret-1-dev libjsoncpp-dev libsqlite3-dev
+```
+
+`libsecret-1-dev`와 `libjsoncpp-dev`는 보안 저장소 플러그인을 빌드하는 데 필요하다. Linux에서는 이 플러그인을 실제로 쓰지 않고 토큰을 파일에 보관하지만, 플러그인이 함께 빌드되므로 빠지면 빌드가 실패한다.
+
+### 실행과 빌드
+
+```sh
+# 실행
+flutter run -d linux \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클라이언트 ID> \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
+
+# 릴리스 빌드
+flutter build linux --release \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클라이언트 ID> \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
+```
+
+결과물은 `build/linux/x64/release/bundle/` 폴더다(ARM 컴퓨터에서는 `x64` 대신 `arm64`). 실행 파일 `email_groups`와 `lib/`, `data/` 폴더가 함께 있어야 하므로 폴더째로 옮긴다. 받는 쪽 컴퓨터에는 GTK 3, libsecret, jsoncpp 실행 라이브러리가 있어야 한다.
+
+배포용 묶음(deb, AppImage, Flatpak 등)은 아직 정하지 않았다.
+
+## macOS
+
+### 필요한 것
+
+- macOS, Xcode, CocoaPods
+
+### 프로젝트 폴더 만들기
+
+`macos/` 폴더가 아직 없다. 저장소 최상위에서 한 번 실행해 만든다.
+
+```sh
+flutter create --platforms=macos .
+```
+
+### 빌드 전 설정
+
+macOS 앱은 기본적으로 샌드박스에서 실행되어 네트워크를 쓸 수 없다. `macos/Runner/DebugProfile.entitlements`와 `macos/Runner/Release.entitlements` 두 파일에 다음 항목을 추가한다.
+
+```xml
+<key>com.apple.security.network.client</key>
+<true/>
+<key>com.apple.security.network.server</key>
+<true/>
+```
+
+`network.client`는 Gmail 서버에 접속하는 데, `network.server`는 로그인 결과를 로컬 주소로 받는 데 필요하다. 키체인에 토큰을 보관하려면 Xcode에서 Runner 대상에 Keychain Sharing 기능을 추가해야 할 수 있다. 이 부분은 실제로 빌드해 보며 확인해야 한다.
+
+### 실행과 빌드
+
+```sh
+flutter run -d macos \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클라이언트 ID> \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
+
+flutter build macos --release \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클라이언트 ID> \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
+```
+
+결과물은 `build/macos/Build/Products/Release/` 아래의 `.app`이다. 다른 사람에게 나눠 주려면 Developer ID로 서명하고 Apple의 공증을 받아야 한다.
+
+## Windows
+
+### 필요한 것
+
+- Windows 10 이상
+- Visual Studio 2022와 "C++를 사용한 데스크톱 개발" 워크로드
+
+### 프로젝트 폴더 만들기
+
+`windows/` 폴더가 아직 없다. 저장소 최상위에서 한 번 실행해 만든다.
+
+```sh
+flutter create --platforms=windows .
+```
+
+### 실행과 빌드
+
+```sh
+flutter run -d windows --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클라이언트 ID> --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
+
+flutter build windows --release --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스크톱 클라이언트 ID> --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=<데스크톱 클라이언트 보안 비밀>
+```
+
+결과물은 `build\windows\x64\runner\Release\` 폴더다. 실행 파일과 DLL, `data` 폴더가 함께 있어야 하므로 폴더째로 옮긴다. 받는 쪽 컴퓨터에 Visual C++ 재배포 가능 패키지가 없으면 실행되지 않을 수 있다. 설치 파일(MSIX 등)은 아직 정하지 않았다.
+
+로그인할 때 Windows 방화벽이 로컬 주소 접속을 묻는 창을 띄울 수 있다. 실제로 뜨는지는 확인하지 못했다.
+
+## 데스크톱 창 설정
+
+Linux는 기본 창 크기를 1280x800, 제목을 "메일 묶어보기"로 바꿔 두었다(`linux/runner/my_application.cc`). macOS와 Windows는 프로젝트 폴더를 만든 뒤 같은 값으로 맞춰야 한다.
+
+- macOS: `macos/Runner/Base.lproj/MainMenu.xib`의 창 크기, `macos/Runner/Configs/AppInfo.xcconfig`의 `PRODUCT_NAME`
+- Windows: `windows/runner/main.cpp`의 창 크기와 제목

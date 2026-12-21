@@ -43,6 +43,8 @@ flutter run -d linux   # Linux 데스크톱
 flutter test
 ```
 
+플랫폼별 빌드 방법과 배포 전에 할 일은 [docs/BUILD.md](docs/BUILD.md)에 정리했다.
+
 `lib/data/database.dart`의 테이블을 바꾼 뒤에는 생성 코드를 다시 만든다.
 
 ```sh
