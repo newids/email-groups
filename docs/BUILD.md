@@ -115,6 +115,8 @@ Google 로그인은 서명 키의 SHA-1 지문으로 앱을 확인한다. 디버
 
 ## iOS
 
+아이폰에 설치하는 방법까지 포함한 자세한 절차는 [IOS_INSTALL.md](IOS_INSTALL.md)에 있다. 여기에는 명령만 간단히 적는다.
+
 ### 필요한 것
 
 - macOS, Xcode, CocoaPods
