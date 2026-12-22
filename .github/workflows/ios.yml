@@ -1,0 +1,42 @@
+# iOS 앱이 빌드되는지 확인한다.
+# 서명하지 않으므로 아이폰에 설치할 수 있는 파일은 만들지 않는다. docs/IOS_INSTALL.md 참고.
+name: iOS build check
+
+on:
+  pull_request:
+    # 문서만 바뀐 경우에는 돌리지 않는다.
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Set a sample URL scheme
+        run: cp ios/Flutter/GoogleAuth.xcconfig.example ios/Flutter/GoogleAuth.xcconfig
+
+      - name: Build without signing
+        run: flutter build ios --release --no-codesign
+
+      - name: Check the URL scheme
+        # Info.plist의 변수가 GoogleAuth.xcconfig의 값으로 바뀌었는지 본다.
+        run: |
+          plist=build/ios/iphoneos/Runner.app/Info.plist
+          scheme=$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$plist")
+          echo "$scheme"
+          test "$scheme" = "com.googleusercontent.apps.1234-abcd"
+          git status --short

@@ -1,0 +1,173 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/database.dart';
+import '../domain/mail_message.dart';
+import 'pane_scope.dart';
+import 'repository_scope.dart';
+
+/// 이 수 이상의 메일을 한 번에 바꿀 때는 먼저 확인을 받는다.
+const confirmThreshold = 50;
+
+const _actionLabels = {
+  MailAction.markRead: '읽음 처리',
+  MailAction.archive: '보관',
+  MailAction.trash: '삭제',
+};
+
+const actionIcons = {
+  MailAction.markRead: Icons.mark_email_read_outlined,
+  MailAction.archive: Icons.archive_outlined,
+  MailAction.trash: Icons.delete_outline,
+};
+
+String actionLabel(MailAction action) => _actionLabels[action]!;
+
+String _doneText(MailAction action, int count) => switch (action) {
+  MailAction.markRead => '메일 $count통을 읽음 처리했습니다.',
+  MailAction.archive => '메일 $count통을 보관했습니다.',
+  MailAction.trash => '메일 $count통을 휴지통으로 옮겼습니다.',
+};
+
+String _confirmText(MailAction action, int count) => switch (action) {
+  MailAction.markRead => '메일 $count통을 읽음 처리할까요?',
+  MailAction.archive => '메일 $count통을 보관할까요?',
+  MailAction.trash => '메일 $count통을 휴지통으로 옮길까요?',
+};
+
+/// [load]가 돌려준 메일에 [action]을 실행하고, 실행 취소를 할 수 있는 안내를 띄운다.
+/// 실제로 실행했으면 true를 돌려준다.
+Future<bool> performMailAction(
+  BuildContext context,
+  MailAction action,
+  Future<List<Message>> Function() load,
+) async {
+  final repository = RepositoryScope.of(context).repository;
+  final messenger = ScaffoldMessenger.of(context);
+  // 넓은 화면에서는 안내가 화면 전체 너비를 차지하지 않게 한다.
+  final wide = MediaQuery.sizeOf(context).width >= wideLayoutBreakpoint;
+
+  void notify(String text, {SnackBarAction? snackBarAction}) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text),
+          action: snackBarAction,
+          duration: const Duration(seconds: 6),
+          behavior: wide ? SnackBarBehavior.floating : null,
+          width: wide ? 420 : null,
+        ),
+      );
+  }
+
+  final targets = await load();
+  final count = action == MailAction.markRead
+      ? targets.where((m) => m.isUnread).length
+      : targets.length;
+  if (count == 0) {
+    notify(action == MailAction.markRead ? '안 읽은 메일이 없습니다.' : '처리할 메일이 없습니다.');
+    return false;
+  }
+
+  if (count >= confirmThreshold) {
+    if (!context.mounted) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text(_confirmText(action, count)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(actionLabel(action)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return false;
+  }
+
+  try {
+    final applied = await repository.applyAction(targets, action);
+    if (applied == null) return false;
+    notify(
+      _doneText(action, applied.count),
+      snackBarAction: SnackBarAction(
+        label: '실행 취소',
+        onPressed: () async {
+          try {
+            await repository.undoAction(applied);
+          } catch (error) {
+            notify('되돌리지 못했습니다.\n$error');
+          }
+        },
+      ),
+    );
+    return true;
+  } catch (error) {
+    notify('${actionLabel(action)}하지 못했습니다.\n$error');
+    return false;
+  }
+}
+
+/// 묶음이나 메일 한 통에 실행할 동작을 고르는 시트.
+Future<void> showMailActionSheet(
+  BuildContext context, {
+  required String title,
+  required int count,
+  required int unread,
+  required Future<List<Message>> Function() load,
+}) async {
+  final action = await showModalBottomSheet<MailAction>(
+    context: context,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 480),
+    builder: (context) {
+      final theme = Theme.of(context);
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            ListTile(
+              leading: Icon(actionIcons[MailAction.markRead]),
+              title: const Text('읽음 처리'),
+              subtitle: Text(unread > 0 ? '안 읽은 메일 $unread통' : '안 읽은 메일 없음'),
+              enabled: unread > 0,
+              onTap: () => Navigator.of(context).pop(MailAction.markRead),
+            ),
+            ListTile(
+              leading: Icon(actionIcons[MailAction.archive]),
+              title: const Text('보관'),
+              subtitle: Text('메일 $count통을 받은편지함에서 뺍니다'),
+              onTap: () => Navigator.of(context).pop(MailAction.archive),
+            ),
+            ListTile(
+              leading: Icon(actionIcons[MailAction.trash]),
+              title: const Text('삭제'),
+              subtitle: Text('메일 $count통을 휴지통으로 옮깁니다'),
+              onTap: () => Navigator.of(context).pop(MailAction.trash),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  );
+  if (action == null || !context.mounted) return;
+  await performMailAction(context, action, load);
+}

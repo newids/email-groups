@@ -1,0 +1,99 @@
+# macOS 앱을 빌드하고 DMG 파일을 만든다.
+# 결과물은 실행 화면의 Artifacts에서 내려받는다.
+# Apple 개발자 서명 없이 만드는 빌드다. docs/BUILD.md의 macOS 절 참고.
+name: macOS build
+
+on:
+  pull_request:
+    # 문서만 바뀐 경우에는 돌리지 않는다.
+    paths-ignore: ['docs/**', '**/*.md']
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Remove Keychain Sharing entitlement
+        # 이 권한은 프로비저닝 프로필이 있어야 해서, 서명 팀 없이 빌드하면 앱이 실행되지 않는다.
+        run: |
+          for f in macos/Runner/DebugProfile.entitlements macos/Runner/Release.entitlements; do
+            /usr/libexec/PlistBuddy -c "Delete :keychain-access-groups" "$f"
+          done
+
+      - name: Build
+        env:
+          # 저장소 Secrets에 값이 없으면 로그인 없이 샘플 데이터만 쓸 수 있는 빌드가 된다.
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          flutter build macos --release \
+            "--dart-define=GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID" \
+            "--dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=$GOOGLE_DESKTOP_CLIENT_SECRET" \
+            --dart-define=MACOS_LEGACY_KEYCHAIN=true
+
+      - name: Check the app
+        run: |
+          app=build/macos/Build/Products/Release/email_groups.app
+          lipo -archs "$app/Contents/MacOS/email_groups"
+          codesign -dv --entitlements - "$app" 2>&1 | grep -v '^Executable='
+          # 실행해서 10초 뒤에도 살아 있는지 본다.
+          "$app/Contents/MacOS/email_groups" &
+          pid=$!
+          sleep 10
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "앱이 실행 중이다."
+            kill "$pid"
+          else
+            echo "앱이 10초 안에 종료됐다."
+            exit 1
+          fi
+
+      - name: Build DMG
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          stage=$(mktemp -d)
+          cp -R build/macos/Build/Products/Release/email_groups.app "$stage/"
+          ln -s /Applications "$stage/Applications"
+          mkdir -p build/macos/installer
+          hdiutil create -volname "메일 묶어보기" -srcfolder "$stage" -ov -format UDZO \
+            "build/macos/installer/email-groups-$version.dmg"
+          ls -l build/macos/installer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: build/macos/installer/*.dmg
+          if-no-files-found: error
+
+  release:
+    # 태그를 푸시했을 때만 같은 이름의 릴리스에 설치 파일을 올린다.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-dmg
+          path: dist
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
