@@ -55,7 +55,14 @@ dart run build_runner build
 
 ### 버전
 
-`pubspec.yaml`의 `version: 1.0.0+1`에서 `+` 앞이 표시되는 버전, 뒤가 빌드 번호다. 스토어에 올릴 때마다 빌드 번호를 올린다.
+`pubspec.yaml`의 `version: 0.1.0+1`에서 `+` 앞이 표시되는 버전, 뒤가 빌드 번호다. 스토어에 올릴 때마다 빌드 번호를 올린다.
+
+### GitHub 릴리스
+
+1. `pubspec.yaml`의 버전을 올려 푸시한다.
+2. GitHub에서 `v<버전>` 이름으로 릴리스 초안을 만들고, 같은 이름의 태그를 푸시한다.
+3. Windows와 macOS 워크플로가 빌드한 설치 파일을 그 릴리스에 올린다. 릴리스가 먼저 있어야 올릴 수 있다.
+4. 파일을 확인하고 초안을 공개한다.
 
 ## Android
 
@@ -235,7 +242,7 @@ cp -R build/macos/Build/Products/Release/email_groups.app "$stage/"
 ln -s /Applications "$stage/Applications"
 mkdir -p build/macos/installer
 hdiutil create -volname "메일 묶어보기" -srcfolder "$stage" -ov -format UDZO \
-  build/macos/installer/email-groups-1.0.0.dmg
+  build/macos/installer/email-groups-0.1.0.dmg
 ```
 
 Apple 개발자 서명과 공증이 없는 앱은 내려받아 열면 macOS가 실행을 막는다. 시스템 설정 > 개인정보 보호 및 보안에서 "그래도 열기"를 눌러야 실행된다. 경고 없이 나눠 주려면 유료 Apple Developer Program 계정의 Developer ID로 서명하고 Apple의 공증을 받아야 한다.
@@ -268,7 +275,7 @@ flutter build windows --release --dart-define=GOOGLE_DESKTOP_CLIENT_ID=<데스�
 [Inno Setup](https://jrsoftware.org/isinfo.php) 6으로 만든다. 스크립트는 `windows/installer/email_groups.iss`다. 앱을 빌드한 뒤 저장소 최상위에서 실행한다.
 
 ```sh
-"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 windows\installer\email_groups.iss
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.1.0 windows\installer\email_groups.iss
 ```
 
 결과물은 `build\windows\installer\email-groups-setup-<버전>.exe`다. 설치 파일의 동작은 다음과 같다.
