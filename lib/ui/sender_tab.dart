@@ -140,6 +140,7 @@ class _SenderTabState extends State<SenderTab> {
                       onSecondaryTapDown: (details) => showGroupMenu(
                         context,
                         details.globalPosition,
+                        title: sender.name,
                         count: sender.count,
                         unread: sender.unread,
                         load: load,

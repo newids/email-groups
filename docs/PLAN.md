@@ -75,7 +75,11 @@
 
 새 메일 쓰기, 푸시 알림, 여러 계정의 메일을 합쳐 보기, 자동 정리 규칙, 영구 삭제.
 
-다음 기능은 따로 기획안을 썼다: [모바일 스와이프](MOBILE_SWIPE.md), [AI Agent 연결](AI_AGENT.md), [AI Copy to Calendar 연계](CALENDAR_INTEGRATION.md).
+다음 기능은 따로 문서를 두었다. 각 문서에 구현한 범위와 남은 일을 적었다.
+
+- [모바일 스와이프](MOBILE_SWIPE.md): 휴대폰 너비에서 줄을 밀어 읽음 전환, 삭제, 보관
+- [AI Agent 연결](AI_AGENT.md): 묶음 요약과 답장 초안. Claude API 키 또는 로컬 모델
+- [AI Copy to Calendar 연계](CALENDAR_INTEGRATION.md): 일정용으로 복사
 
 ## 3. 화면 구성
 

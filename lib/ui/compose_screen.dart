@@ -4,9 +4,12 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
+import '../ai/ai_provider.dart';
+import '../ai/mail_prompts.dart';
 import '../data/database.dart';
 import '../data/mail_repository.dart';
 import '../domain/compose.dart';
+import 'ai_widgets.dart';
 import 'mail_actions.dart';
 import 'pane_scope.dart';
 import 'repository_scope.dart';
@@ -71,6 +74,15 @@ class _ComposeScreenState extends State<ComposeScreen> {
   /// 원본을 바탕으로 만든 초안. 불러오는 중이면 null.
   OutgoingMail? _draft;
   bool _started = false;
+
+  /// AI가 초안을 쓰는 중이면 그 구독.
+  StreamSubscription<String>? _writing;
+
+  /// AI가 넣은 초안. 다시 쓰면 이 부분을 바꾼다.
+  String _aiText = '';
+
+  /// 원본이 길어 AI에 앞부분만 보냈는지.
+  bool _clipped = false;
   bool _sending = false;
   String? _error;
 
@@ -85,6 +97,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
   @override
   void dispose() {
+    _writing?.cancel();
     for (final controller in [_to, _cc, _subject, _text]) {
       controller.dispose();
     }
@@ -125,6 +138,86 @@ class _ComposeScreenState extends State<ComposeScreen> {
     }
   }
 
+  /// 답장 방향을 묻고 AI가 쓴 초안을 본문 맨 앞에 넣는다.
+  /// 받는 사람과 제목은 바꾸지 않으며, 보내기는 사용자가 누른다.
+  Future<void> _writeWithAi() async {
+    final now = RepositoryScope.of(context).now();
+    final provider = await prepareAi(context);
+    if (provider == null || !mounted) return;
+    final direction = await showDialog<String>(
+      context: context,
+      builder: (_) => const _DirectionDialog(),
+    );
+    if (direction == null || !mounted) return;
+
+    final before = _text.text;
+    // 이전에 넣은 초안을 고치지 않았으면 새 초안으로 바꾼다.
+    final rest = _aiText.isNotEmpty && before.startsWith(_aiText)
+        ? before.substring(_aiText.length)
+        : before;
+    void show(String draft) {
+      _text.value = TextEditingValue(
+        text: '$draft$rest',
+        selection: TextSelection.collapsed(offset: draft.length),
+      );
+    }
+
+    final message = widget.message;
+    setState(() => _error = null);
+    try {
+      final body = await _repository.loadBody(message.id);
+      if (!mounted) return;
+      var draft = '';
+      final original = cleanMailText(body.text);
+      final request = replyRequest(
+        PromptMail(
+          from: MailAddress(message.senderEmail, message.senderName),
+          subject: message.subject,
+          at: DateTime.fromMillisecondsSinceEpoch(message.receivedAt),
+          text: clipText(original, provider.inputLimit),
+        ),
+        self: _repository.accountLabel,
+        direction: direction,
+        now: now,
+      );
+      final subscription = provider
+          .complete(request)
+          .listen(
+            (piece) {
+              draft += piece;
+              show(draft);
+            },
+            onError: (Object error) {
+              if (error is! AiException || !error.keepsText) {
+                draft = '';
+                _text.text = before;
+              }
+              setState(() => _error = '$error');
+            },
+            onDone: () {
+              if (draft.isNotEmpty) _aiText = draft;
+              setState(() => _writing = null);
+              _textFocus.requestFocus();
+            },
+          );
+      setState(() {
+        _writing = subscription;
+        _clipped = original.length > provider.inputLimit;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = '초안을 만들지 못했습니다.\n$error');
+    }
+  }
+
+  /// 초안 쓰기를 멈춘다. 그때까지 받은 글은 남긴다.
+  void _stopWriting() {
+    _writing?.cancel();
+    setState(() {
+      _aiText = '';
+      _writing = null;
+    });
+  }
+
   bool get _changed {
     final draft = _draft;
     return draft != null &&
@@ -136,6 +229,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
   Future<void> _close() async {
     if (_sending) return;
+    if (_writing != null) _stopWriting();
     if (_changed) {
       final discard = await showDialog<bool>(
         context: context,
@@ -214,12 +308,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final ready = _draft != null;
+    final ready = _draft != null && _writing == null;
     final canSend = _repository.source.canSend;
     final notices = [
       if (!canSend) '샘플 데이터에서는 메일을 보낼 수 없습니다.',
       if (widget.kind == ComposeKind.forward && widget.message.hasAttachment)
         '원본의 첨부 파일은 함께 전달되지 않습니다.',
+      if (_clipped) '원본 메일이 길어 AI에는 앞부분만 보냈습니다.',
     ];
 
     Widget field(TextEditingController controller, String label) => Padding(
@@ -253,6 +348,15 @@ class _ComposeScreenState extends State<ComposeScreen> {
             onPressed: _sending ? null : _close,
           ),
           actions: [
+            if (_writing != null)
+              TextButton(onPressed: _stopWriting, child: const Text('초안 중지'))
+            else if (widget.kind != ComposeKind.forward)
+              IconButton(
+                tooltip: 'AI로 초안 쓰기',
+                icon: const Icon(Icons.auto_awesome_outlined),
+                onPressed: ready && !_sending ? _writeWithAi : null,
+              ),
+            const SizedBox(width: 4),
             FilledButton.icon(
               onPressed: ready && canSend && !_sending ? _send : null,
               icon: const Icon(Icons.send, size: 18),
@@ -265,7 +369,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_sending || (!ready && _error == null))
+              if (_sending || _writing != null || (!ready && _error == null))
                 const LinearProgressIndicator(minHeight: 2),
               if (_error case final error?)
                 Padding(
@@ -307,4 +411,51 @@ class _ComposeScreenState extends State<ComposeScreen> {
       ),
     );
   }
+}
+
+/// 어떤 답장을 쓸지 묻는 대화 상자.
+class _DirectionDialog extends StatefulWidget {
+  const _DirectionDialog();
+
+  @override
+  State<_DirectionDialog> createState() => _DirectionDialogState();
+}
+
+class _DirectionDialogState extends State<_DirectionDialog> {
+  final _direction = TextEditingController();
+
+  @override
+  void dispose() {
+    _direction.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.of(context).pop(_direction.text);
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('AI로 초안 쓰기'),
+    content: SizedBox(
+      width: 400,
+      child: TextField(
+        controller: _direction,
+        autofocus: true,
+        minLines: 2,
+        maxLines: 5,
+        decoration: const InputDecoration(
+          labelText: '답장 방향',
+          hintText: '예: 목요일 오후는 어렵고 금요일 오전을 제안',
+          helperText: '비워 두면 받은 메일에 맞춰 짧게 씁니다.',
+          border: OutlineInputBorder(),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('취소'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('초안 쓰기')),
+    ],
+  );
 }

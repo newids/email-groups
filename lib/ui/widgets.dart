@@ -7,6 +7,7 @@ import 'message_commands.dart';
 import 'message_screen.dart';
 import 'pane_scope.dart';
 import 'repository_scope.dart';
+import 'swipe_area.dart';
 
 /// 발신자 이름 첫 글자를 넣은 원형 표시. 색은 주소에서 정해진다.
 class SenderAvatar extends StatelessWidget {
@@ -90,6 +91,7 @@ class MessageRow extends StatelessWidget {
     this.timeOnly = false,
     this.indent = 0,
     this.selected = false,
+    this.swipeable = true,
     this.onTap,
     this.onLongPress,
   });
@@ -106,6 +108,9 @@ class MessageRow extends StatelessWidget {
 
   /// 선택 모드에서 선택된 줄인지.
   final bool selected;
+
+  /// 옆으로 밀어 정리할 수 있는 줄인지. 여러 통을 고르는 중에는 끈다.
+  final bool swipeable;
 
   /// 지정하지 않으면 누를 때 메일을 열고, 길게 누를 때 동작 시트를 띄운다.
   final VoidCallback? onTap;
@@ -127,6 +132,7 @@ class MessageRow extends StatelessWidget {
     return SelectionTile(
       selected: selected || isOpen,
       indent: indent,
+      swipe: swipeable ? SwipeActions.of(context, [message]) : null,
       onTap:
           onTap ??
           () {
@@ -234,6 +240,7 @@ class SelectionTile extends StatelessWidget {
     required this.selected,
     required this.child,
     this.indent = 0,
+    this.swipe,
     this.onTap,
     this.onLongPress,
     this.onSecondaryTapDown,
@@ -241,6 +248,9 @@ class SelectionTile extends StatelessWidget {
 
   final bool selected;
   final double indent;
+
+  /// 옆으로 밀었을 때의 동작. null이면 밀리지 않는다.
+  final SwipeActions? swipe;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final GestureTapDownCallback? onSecondaryTapDown;
@@ -248,26 +258,30 @@ class SelectionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tile = Material(
+      color: selected
+          ? Theme.of(context).colorScheme.secondaryContainer
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        onSecondaryTapDown: onSecondaryTapDown,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: child,
+        ),
+      ),
+    );
     return Semantics(
       selected: selected,
       child: Padding(
         padding: EdgeInsets.fromLTRB(8 + indent, 2, 8, 2),
-        child: Material(
-          color: selected
-              ? Theme.of(context).colorScheme.secondaryContainer
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            onSecondaryTapDown: onSecondaryTapDown,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: child,
-            ),
-          ),
-        ),
+        child: switch (swipe) {
+          final actions? => SwipeArea(actions: actions, child: tile),
+          null => tile,
+        },
       ),
     );
   }

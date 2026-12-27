@@ -208,7 +208,9 @@ class _SenderDetailScreenState extends State<SenderDetailScreen> {
         }
         final message = item as Message;
         return MessageRow(
+          key: ValueKey(message.id),
           message: message,
+          swipeable: !selecting,
           // 도메인 묶음에서는 발신자가 여럿이므로 이름을 보여준다.
           showSender: widget.sender.isDomain,
           showAvatar: false,

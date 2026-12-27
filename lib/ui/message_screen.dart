@@ -31,6 +31,9 @@ class MessageScreenState extends State<MessageScreen> {
   /// 원격 이미지를 불러올지. 추적을 막기 위해 처음에는 끈다.
   bool _showImages = false;
 
+  /// 본문에서 고른 글.
+  String _selection = '';
+
   /// 메일의 최신 상태. 읽음 표시가 바뀌면 버튼도 바뀐다.
   late Stream<Message?> _latest;
   late Message _current;
@@ -51,6 +54,7 @@ class MessageScreenState extends State<MessageScreen> {
     final repository = RepositoryScope.of(context).repository;
     _current = widget.message;
     _showImages = false;
+    _selection = '';
     _latest = repository.watchMessage(widget.message.id);
     _body = repository.loadBody(widget.message.id);
     // 메일을 열면 읽은 것으로 처리한다. 실패해도 화면에는 알리지 않는다.
@@ -81,6 +85,27 @@ class MessageScreenState extends State<MessageScreen> {
     }
     return opened;
   }
+
+  /// 본문의 글을 고를 수 있게 하고, 고른 글의 메뉴에 일정용 복사를 더한다.
+  Widget _selectable(Widget child) => SelectionArea(
+    onSelectionChanged: (content) => _selection = content?.plainText ?? '',
+    contextMenuBuilder: (_, region) => AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: region.contextMenuAnchors,
+      buttonItems: [
+        ...region.contextMenuButtonItems,
+        if (_selection.trim().isNotEmpty)
+          ContextMenuButtonItem(
+            label: '일정용으로 복사',
+            onPressed: () {
+              final selection = _selection;
+              region.hideToolbar();
+              copyForCalendar(context, _current, selection: selection);
+            },
+          ),
+      ],
+    ),
+    child: child,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -168,9 +193,11 @@ class MessageScreenState extends State<MessageScreen> {
             }
             final html = body.html;
             if (html == null) {
-              return SelectableText(
-                body.text,
-                style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+              return _selectable(
+                Text(
+                  body.text,
+                  style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+                ),
               );
             }
             final hasImages = RegExp(
@@ -184,24 +211,26 @@ class MessageScreenState extends State<MessageScreen> {
                   _ImageNotice(
                     onShow: () => setState(() => _showImages = true),
                   ),
-                HtmlWidget(
-                  html,
-                  // 이미지 표시 여부가 바뀌면 처음부터 다시 그린다.
-                  key: ValueKey((message.id, _showImages)),
-                  factoryBuilder: () => _MailWidgetFactory(_showImages),
-                  onTapUrl: (url) {
-                    final uri = Uri.tryParse(url);
-                    if (uri == null ||
-                        !const {
-                          'http',
-                          'https',
-                          'mailto',
-                        }.contains(uri.scheme)) {
-                      return true;
-                    }
-                    return _open(uri);
-                  },
-                  textStyle: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+                _selectable(
+                  HtmlWidget(
+                    html,
+                    // 이미지 표시 여부가 바뀌면 처음부터 다시 그린다.
+                    key: ValueKey((message.id, _showImages)),
+                    factoryBuilder: () => _MailWidgetFactory(_showImages),
+                    onTapUrl: (url) {
+                      final uri = Uri.tryParse(url);
+                      if (uri == null ||
+                          !const {
+                            'http',
+                            'https',
+                            'mailto',
+                          }.contains(uri.scheme)) {
+                        return true;
+                      }
+                      return _open(uri);
+                    },
+                    textStyle: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+                  ),
                 ),
               ],
             );

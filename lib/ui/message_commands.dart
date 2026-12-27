@@ -12,13 +12,16 @@ import '../auth/auth_provider.dart';
 import '../data/database.dart';
 import '../data/mail_repository.dart';
 import '../data/one_time_page.dart';
+import '../domain/calendar_text.dart';
 import '../domain/compose.dart';
+import '../domain/labels.dart';
 import '../domain/mail_message.dart';
 import '../domain/message_export.dart';
 import 'compose_screen.dart';
 import 'mail_actions.dart';
 import 'pane_scope.dart';
 import 'repository_scope.dart';
+import 'session_scope.dart';
 
 /// 메일 한 통에 실행할 수 있는 동작.
 enum MessageCommand {
@@ -30,6 +33,7 @@ enum MessageCommand {
   trash('삭제', Icons.delete_outline),
   print('출력', Icons.print_outlined),
   export('내보내기', Icons.save_alt),
+  calendar('일정용으로 복사', Icons.event_outlined),
   copyAddress('발신자 주소 복사', Icons.content_copy),
   openWeb('Gmail에서 열기', Icons.open_in_new);
 
@@ -58,7 +62,7 @@ enum MessageCommand {
 
   /// 메뉴에서 이 동작 앞에 구분선을 넣을지.
   bool get startsSection =>
-      this == toggleRead || this == print || this == copyAddress;
+      this == toggleRead || this == print || this == calendar;
 }
 
 /// [message]에 쓸 수 있는 동작 목록.
@@ -146,6 +150,8 @@ Future<bool> runMessageCommand(
       } catch (error) {
         notify('내보내지 못했습니다.\n$error');
       }
+    case MessageCommand.calendar:
+      await copyForCalendar(context, message);
     case MessageCommand.copyAddress:
       await Clipboard.setData(ClipboardData(text: message.senderEmail));
       notify('주소를 복사했습니다. ${message.senderEmail}');
@@ -157,6 +163,70 @@ Future<bool> runMessageCommand(
       }
   }
   return false;
+}
+
+/// 일정 앱에 붙여 넣을 글을 클립보드에 넣는다.
+/// [selection]이 있으면 본문 대신 고른 글만 넣는다.
+Future<void> copyForCalendar(
+  BuildContext context,
+  Message message, {
+  String? selection,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final scope = RepositoryScope.of(context);
+  final preferences = SessionScope.of(context).preferences;
+  final wide = MediaQuery.sizeOf(context).width >= wideLayoutBreakpoint;
+  if (!preferences.calendarNoticeSeen) {
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('일정용으로 복사'),
+        content: const Text(
+          '메일의 제목, 보낸 사람, 받은 시각, 본문을 클립보드에 복사합니다. '
+          'AI Copy to Calendar를 열어 붙여 넣으면 일정으로 만들 수 있습니다.\n\n'
+          '그 앱은 글을 해석할 때 외부 AI를 쓸 수 있습니다. '
+          '보내면 안 되는 내용이 있으면 필요한 부분만 선택해 복사하세요.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('복사'),
+          ),
+        ],
+      ),
+    );
+    if (agreed != true) return;
+    await preferences.markCalendarNoticeSeen();
+  }
+  try {
+    final at = DateTime.fromMillisecondsSinceEpoch(message.receivedAt);
+    final text =
+        selection ?? (await scope.repository.loadBody(message.id)).text;
+    await Clipboard.setData(
+      ClipboardData(
+        text: calendarText(
+          subject: message.subject,
+          from: MailAddress(message.senderEmail, message.senderName),
+          at: at,
+          text: text,
+        ),
+      ),
+    );
+    final now = scope.now();
+    final sameDay = DateUtils.isSameDay(at, now);
+    showNotice(
+      messenger,
+      '일정용 글을 복사했습니다. AI Copy to Calendar에 붙여 넣으세요.'
+      '${sameDay ? '' : '\n${dayLabel(at, now)}에 받은 메일이므로 "내일" 같은 날짜는 등록 전에 확인하세요.'}',
+      wide: wide,
+    );
+  } catch (error) {
+    showNotice(messenger, '복사하지 못했습니다.\n$error', wide: wide);
+  }
 }
 
 Future<MessageDocument> _loadDocument(
@@ -330,10 +400,10 @@ class MessageToolbar extends StatelessWidget {
     final commands = commandsFor(context, message);
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 주소 복사와 웹에서 열기는 늘 메뉴에 두므로 메뉴 버튼 자리를 뺀다.
+        // 일정용 복사와 주소 복사, 웹에서 열기는 늘 메뉴에 두므로 메뉴 버튼 자리를 뺀다.
         final fits = (constraints.maxWidth / _buttonWidth).floor() - 1;
         final buttons = commands
-            .where((c) => c.index < MessageCommand.copyAddress.index)
+            .where((c) => c.index < MessageCommand.calendar.index)
             .take(fits < 0 ? 0 : fits)
             .toList();
         final rest = commands.where((c) => !buttons.contains(c)).toList();

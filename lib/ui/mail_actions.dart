@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
+import '../data/mail_repository.dart';
 import '../domain/mail_message.dart';
+import 'ai_widgets.dart';
 import 'pane_scope.dart';
 import 'repository_scope.dart';
 
@@ -38,13 +40,32 @@ String _confirmText(MailAction action, int count) => switch (action) {
   MailAction.trash => '메일 $count통을 휴지통으로 옮길까요?',
 };
 
+/// 안내 하나로 함께 되돌릴 수 있는 동작들.
+class _UndoBatch {
+  _UndoBatch(this.repository, this.action);
+
+  final MailRepository repository;
+  final MailAction action;
+  final List<AppliedAction> applied = [];
+  Object? notice;
+
+  int get count => applied.fold(0, (sum, a) => sum + a.count);
+}
+
+/// 지금 안내가 떠 있는, 이어서 더할 수 있는 묶음.
+_UndoBatch? _openBatch;
+
 /// [load]가 돌려준 메일에 [action]을 실행하고, 실행 취소를 할 수 있는 안내를 띄운다.
 /// 실제로 실행했으면 true를 돌려준다.
+///
+/// [mergeUndo]이면 앞선 안내가 떠 있는 동안 같은 동작을 이어서 했을 때 안내를
+/// 합쳐, 실행 취소로 한꺼번에 되돌린다.
 Future<bool> performMailAction(
   BuildContext context,
   MailAction action,
-  Future<List<Message>> Function() load,
-) async {
+  Future<List<Message>> Function() load, {
+  bool mergeUndo = false,
+}) async {
   final repository = RepositoryScope.of(context).repository;
   final messenger = ScaffoldMessenger.of(context);
   // 넓은 화면에서는 안내가 화면 전체 너비를 차지하지 않게 한다.
@@ -54,8 +75,10 @@ Future<bool> performMailAction(
       .getInheritedWidgetOfExactType<MessageOpenScope>()
       ?.onRemoved;
 
-  void notify(String text, {SnackBarAction? snackBarAction}) =>
-      showNotice(messenger, text, wide: wide, action: snackBarAction);
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notify(
+    String text, {
+    SnackBarAction? snackBarAction,
+  }) => showNotice(messenger, text, wide: wide, action: snackBarAction);
 
   final targets = await load();
   final count = switch (action) {
@@ -99,19 +122,36 @@ Future<bool> performMailAction(
     if (action == MailAction.archive || action == MailAction.trash) {
       onRemoved?.call({for (final m in targets) m.id});
     }
-    notify(
-      _doneText(action, applied.count),
+    var batch = _openBatch;
+    if (!mergeUndo ||
+        batch == null ||
+        batch.repository != repository ||
+        batch.action != action) {
+      batch = _UndoBatch(repository, action);
+    }
+    batch.applied.add(applied);
+    final current = batch;
+    _openBatch = mergeUndo ? current : null;
+    final notice = notify(
+      _doneText(action, current.count),
       snackBarAction: SnackBarAction(
         label: '실행 취소',
         onPressed: () async {
           try {
-            await repository.undoAction(applied);
+            if (_openBatch == current) _openBatch = null;
+            for (final item in current.applied.reversed) {
+              await repository.undoAction(item);
+            }
           } catch (error) {
             notify('되돌리지 못했습니다.\n$error');
           }
         },
       ),
     );
+    current.notice = notice;
+    notice.closed.then((_) {
+      if (_openBatch == current && current.notice == notice) _openBatch = null;
+    });
     return true;
   } catch (error) {
     notify('${actionLabel(action)} 작업을 마치지 못했습니다.\n$error');
@@ -119,7 +159,23 @@ Future<bool> performMailAction(
   }
 }
 
-/// 묶음이나 메일 한 통에 실행할 동작을 고르는 시트.
+/// 메뉴에서 요약을 골랐다는 표시.
+const _summarize = 'summarize';
+
+Future<void> _runGroupChoice(
+  BuildContext context,
+  Object choice,
+  String title,
+  Future<List<Message>> Function() load,
+) async {
+  if (choice is MailAction) {
+    await performMailAction(context, choice, load);
+  } else {
+    await showSummary(context, title: title, load: load);
+  }
+}
+
+/// 묶음에 실행할 동작을 고르는 시트.
 Future<void> showMailActionSheet(
   BuildContext context, {
   required String title,
@@ -127,7 +183,7 @@ Future<void> showMailActionSheet(
   required int unread,
   required Future<List<Message>> Function() load,
 }) async {
-  final action = await showModalBottomSheet<MailAction>(
+  final action = await showModalBottomSheet<Object>(
     context: context,
     showDragHandle: true,
     constraints: const BoxConstraints(maxWidth: 480),
@@ -138,6 +194,11 @@ Future<void> showMailActionSheet(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SheetTitle(title),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('AI로 요약'),
+              onTap: () => Navigator.of(context).pop(_summarize),
+            ),
             ListTile(
               leading: Icon(actionIcons[MailAction.markRead]),
               title: Text(actionLabel(MailAction.markRead)),
@@ -173,28 +234,29 @@ Future<void> showMailActionSheet(
     },
   );
   if (action == null || !context.mounted) return;
-  await performMailAction(context, action, load);
+  await _runGroupChoice(context, action, title, load);
 }
 
 /// 화면 아래에 잠시 나타나는 안내를 띄운다.
 /// 넓은 화면에서는 안내가 화면 전체 너비를 차지하지 않게 한다.
-void showNotice(
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showNotice(
   ScaffoldMessengerState messenger,
   String text, {
   required bool wide,
   SnackBarAction? action,
 }) {
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(text),
-        action: action,
-        duration: const Duration(seconds: 6),
-        behavior: wide ? SnackBarBehavior.floating : null,
-        width: wide ? 420 : null,
-      ),
-    );
+  messenger.hideCurrentSnackBar();
+  return messenger.showSnackBar(
+    SnackBar(
+      content: Text(text),
+      action: action,
+      duration: const Duration(seconds: 6),
+      // 실행 취소 버튼이 있어도 시간이 지나면 닫는다.
+      persist: false,
+      behavior: wide ? SnackBarBehavior.floating : null,
+      width: wide ? 420 : null,
+    ),
+  );
 }
 
 RelativeRect menuPosition(BuildContext context, Offset position) {
@@ -212,11 +274,12 @@ RelativeRect menuPosition(BuildContext context, Offset position) {
 Future<void> showGroupMenu(
   BuildContext context,
   Offset position, {
+  required String title,
   required int count,
   required int unread,
   required Future<List<Message>> Function() load,
 }) async {
-  final action = await showMenu<MailAction>(
+  final action = await showMenu<Object>(
     context: context,
     position: menuPosition(context, position),
     items: [
@@ -224,6 +287,11 @@ Future<void> showGroupMenu(
         enabled: false,
         height: 32,
         child: Text('메일 $count통', style: Theme.of(context).textTheme.bodySmall),
+      ),
+      const PopupMenuItem(
+        value: _summarize,
+        height: 40,
+        child: MenuLabel(Icons.auto_awesome_outlined, 'AI로 요약'),
       ),
       for (final action in MailAction.values)
         PopupMenuItem(
@@ -239,7 +307,7 @@ Future<void> showGroupMenu(
     ],
   );
   if (action == null || !context.mounted) return;
-  await performMailAction(context, action, load);
+  await _runGroupChoice(context, action, title, load);
 }
 
 /// 아이콘과 글자로 된 메뉴 항목의 내용.

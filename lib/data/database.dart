@@ -76,6 +76,16 @@ class Accounts extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// 이 기기의 앱 설정. API 키 같은 비밀 값은 여기에 두지 않는다.
+@DataClassName('SettingRow')
+class Settings extends Table {
+  TextColumn get name => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {name};
+}
+
 /// 하루치 메일 집계.
 class DaySummary {
   const DaySummary({
@@ -128,7 +138,14 @@ class SenderSummary {
 enum SenderSort { recent, count, unread, name }
 
 @DriftDatabase(
-  tables: [Messages, SyncStates, PendingActions, MessageBodies, Accounts],
+  tables: [
+    Messages,
+    SyncStates,
+    PendingActions,
+    MessageBodies,
+    Accounts,
+    Settings,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
@@ -141,13 +158,14 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       if (from < 2) await m.createTable(messageBodies);
       if (from < 3) await m.createTable(accounts);
+      if (from < 4) await m.createTable(settings);
     },
   );
 
@@ -338,6 +356,16 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteAccount(String id) =>
       (delete(accounts)..where((a) => a.id.equals(id))).go();
+
+  Future<Map<String, String>> allSettings() async => {
+    for (final row in await select(settings).get()) row.name: row.value,
+  };
+
+  /// 설정 하나를 저장한다. [value]가 null이면 지운다.
+  Future<void> saveSetting(String name, String? value) => value == null
+      ? (delete(settings)..where((s) => s.name.equals(name))).go()
+      : into(settings)
+            .insertOnConflictUpdate(SettingRow(name: name, value: value));
 
   Stream<int> watchMessageCount(String accountId) {
     final count = messages.id.count();

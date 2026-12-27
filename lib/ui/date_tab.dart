@@ -8,6 +8,7 @@ import 'filter_bar.dart';
 import 'mail_actions.dart';
 import 'pane_scope.dart';
 import 'repository_scope.dart';
+import 'swipe_area.dart';
 import 'widgets.dart';
 
 /// 받은 메일을 수신일별로 묶어 보여주는 탭.
@@ -144,6 +145,7 @@ class _DateTabState extends State<DateTab> {
           onSecondaryTapDown: (details) => showGroupMenu(
             context,
             details.globalPosition,
+            title: dayLabel(section.day, now),
             count: section.count,
             unread: section.unread,
             load: () => _loadDays(section.day, section.day),
@@ -183,6 +185,7 @@ class _DateTabState extends State<DateTab> {
           onSecondaryTapDown: (details) => showGroupMenu(
             context,
             details.globalPosition,
+            title: monthLabel(section.year, section.month),
             count: section.count,
             unread: section.unread,
             load: () =>
@@ -337,9 +340,14 @@ class _DayMessagesState extends State<DayMessages> {
           children: [
             for (final group in groups)
               if (group.messages.length == 1)
-                MessageRow(message: group.messages.single, timeOnly: true)
+                MessageRow(
+                  key: ValueKey(group.messages.single.id),
+                  message: group.messages.single,
+                  timeOnly: true,
+                )
               else ...[
                 _SenderGroupRow(
+                  key: ValueKey('group:${group.senderEmail}'),
                   group: group,
                   open: _openSenders.contains(group.senderEmail),
                   onTap: () => setState(() {
@@ -351,6 +359,7 @@ class _DayMessagesState extends State<DayMessages> {
                 if (_openSenders.contains(group.senderEmail))
                   for (final message in group.messages)
                     ThreadLine.item(
+                      key: ValueKey(message.id),
                       isLast: message == group.messages.last,
                       child: MessageRow(
                         message: message,
@@ -372,6 +381,7 @@ class _DayMessagesState extends State<DayMessages> {
 /// 같은 날 같은 발신자가 보낸 메일 여러 통을 한 줄로 접어 보여준다.
 class _SenderGroupRow extends StatelessWidget {
   const _SenderGroupRow({
+    super.key,
     required this.group,
     required this.open,
     required this.onTap,
@@ -391,10 +401,12 @@ class _SenderGroupRow extends StatelessWidget {
     final openId = MessageOpenScope.maybeOf(context)?.openId;
     final row = SelectionTile(
       selected: !open && group.messages.any((m) => m.id == openId),
+      swipe: SwipeActions.of(context, group.messages),
       onTap: onTap,
       onSecondaryTapDown: (details) => showGroupMenu(
         context,
         details.globalPosition,
+        title: group.senderName,
         count: group.messages.length,
         unread: unread,
         load: () async => group.messages,

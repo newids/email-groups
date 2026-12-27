@@ -11,6 +11,7 @@ import '../data/imap/imap_connection.dart';
 import '../data/imap/imap_source.dart';
 import '../data/mail_repository.dart';
 import '../data/mail_source.dart';
+import '../settings/preferences.dart';
 import 'auth_provider.dart';
 import 'token_store.dart';
 
@@ -43,6 +44,13 @@ class SessionController extends ChangeNotifier {
   }
 
   final AppDatabase db;
+
+  /// 이 기기의 앱 설정. 바뀌면 화면도 함께 갱신한다.
+  late final Preferences preferences = Preferences(
+    db,
+    _storeFactory('ai-claude'),
+  )..addListener(notifyListeners);
+
   final AuthFactory _authFactory;
   final TokenStore Function(String name) _storeFactory;
 
@@ -66,6 +74,7 @@ class SessionController extends ChangeNotifier {
 
   /// 저장된 계정을 불러오고 마지막으로 본 계정을 연다.
   Future<void> restore() async {
+    await preferences.load();
     final rows = await db.allAccounts();
     _accounts.addAll([for (final row in rows) MailAccount.fromRow(row)]);
     if (rows.isNotEmpty) {
@@ -228,6 +237,7 @@ class SessionController extends ChangeNotifier {
     await auth?.signOut();
     await _storeFactory(accountId).delete();
     await db.deleteAccount(accountId);
+    await preferences.forgetAccount(accountId);
     await db.deleteAccountData(accountId);
   }
 }

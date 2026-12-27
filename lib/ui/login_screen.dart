@@ -52,7 +52,8 @@ class LoginScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    '메일은 이 기기에만 저장하며 다른 서버로 보내지 않습니다.',
+                    '메일은 이 기기에만 저장합니다. AI 기능은 설정에서 켠 경우에만 쓰며, '
+                    '그때 고른 AI 서버로 메일 내용을 보냅니다.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
