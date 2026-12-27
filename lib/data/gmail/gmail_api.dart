@@ -101,11 +101,22 @@ class GmailApi {
     );
   }
 
+  /// 메일을 보낸다. 같은 메일이 두 번 가지 않도록 서버 오류에도 다시 보내지 않는다.
+  Future<void> sendMessage({required String raw, String? threadId}) async {
+    await _send(
+      'POST',
+      '/messages/send',
+      body: {'raw': raw, 'threadId': ?threadId},
+      retryServerErrors: false,
+    );
+  }
+
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {
     Map<String, List<String>>? query,
     Map<String, dynamic>? body,
+    bool retryServerErrors = true,
   }) async {
     final uri = Uri.https(_base, '$_root$path', query);
     var refreshedToken = false;
@@ -139,7 +150,7 @@ class GmailApi {
       final reason = _errorReason(response);
       final retryable =
           status == 429 ||
-          status >= 500 ||
+          (status >= 500 && retryServerErrors) ||
           (status == 403 &&
               (reason == 'rateLimitExceeded' ||
                   reason == 'userRateLimitExceeded'));

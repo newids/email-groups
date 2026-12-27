@@ -33,7 +33,7 @@ dart run build_runner build
 
 ### 클라이언트 ID 전달
 
-클라이언트 ID는 저장소에 넣지 않고 빌드 명령의 `--dart-define`으로 넘긴다. `flutter run`과 `flutter build` 모두 같은 방식이다. 값을 넘기지 않고 빌드하면 로그인 버튼이 꺼지고 샘플 데이터로만 쓸 수 있다.
+클라이언트 ID는 저장소에 넣지 않고 빌드 명령의 `--dart-define`으로 넘긴다. `flutter run`과 `flutter build` 모두 같은 방식이다. 값을 넘기지 않고 빌드하면 Gmail과 Outlook 항목이 꺼지고, IMAP 계정과 샘플 데이터는 쓸 수 있다. Outlook용 `MICROSOFT_CLIENT_ID`는 [ACCOUNTS.md](ACCOUNTS.md)를 참고한다.
 
 | 플랫폼 | 넘길 값 |
 | --- | --- |

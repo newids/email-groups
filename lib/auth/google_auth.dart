@@ -8,6 +8,9 @@ import 'auth_provider.dart';
 ///
 /// 클라이언트 ID는 빌드할 때 `--dart-define`으로 넣는다(docs/GMAIL_SETUP.md).
 class GoogleAuth implements AuthProvider {
+  /// 기기의 로그인 상태가 하나뿐이라 앱 전체에서 함께 쓴다.
+  static final shared = GoogleAuth();
+
   /// 메일을 읽고 라벨을 바꾸는 데 필요한 권한. 영구 삭제 권한은 포함하지 않는다.
   static const scopes = ['https://www.googleapis.com/auth/gmail.modify'];
 

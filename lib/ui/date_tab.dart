@@ -6,6 +6,7 @@ import '../domain/labels.dart';
 import '../domain/mail_message.dart';
 import 'filter_bar.dart';
 import 'mail_actions.dart';
+import 'pane_scope.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
 
@@ -113,6 +114,14 @@ class _DateTabState extends State<DateTab> {
     );
   }
 
+  /// [oldest]부터 [newest]까지 받은 메일 가운데 조건에 맞는 메일.
+  Future<List<Message>> _loadDays(DateTime oldest, DateTime newest) =>
+      RepositoryScope.of(context).repository.messagesBetween(
+        oldest,
+        DateTime(newest.year, newest.month, newest.day + 1),
+        _filter!,
+      );
+
   Widget _buildDay(DaySection section, DateTime now, {bool nested = false}) {
     final key = _dayKey(section.day);
     final onSelectDay = widget.onSelectDay;
@@ -132,20 +141,19 @@ class _DateTabState extends State<DateTab> {
           onTap: onSelectDay == null
               ? () => _toggle(key)
               : () => onSelectDay(section.day),
+          onSecondaryTapDown: (details) => showGroupMenu(
+            context,
+            details.globalPosition,
+            count: section.count,
+            unread: section.unread,
+            load: () => _loadDays(section.day, section.day),
+          ),
           onMore: () => showMailActionSheet(
             context,
             title: dayLabel(section.day, now),
             count: section.count,
             unread: section.unread,
-            load: () => RepositoryScope.of(context).repository.messagesBetween(
-              section.day,
-              DateTime(
-                section.day.year,
-                section.day.month,
-                section.day.day + 1,
-              ),
-              _filter!,
-            ),
+            load: () => _loadDays(section.day, section.day),
           ),
         ),
         if (expanded)
@@ -172,22 +180,22 @@ class _DateTabState extends State<DateTab> {
           expanded: expanded,
           onTap: () => _toggle(key),
           // 이 묶음에 들어 있는 날짜(최근 7일보다 오래된 날짜)만 대상으로 한다.
-          onMore: () {
-            final oldest = section.days.last.day;
-            final newest = section.days.first.day;
-            showMailActionSheet(
-              context,
-              title: monthLabel(section.year, section.month),
-              count: section.count,
-              unread: section.unread,
-              load: () => RepositoryScope.of(context).repository
-                  .messagesBetween(
-                    oldest,
-                    DateTime(newest.year, newest.month, newest.day + 1),
-                    _filter!,
-                  ),
-            );
-          },
+          onSecondaryTapDown: (details) => showGroupMenu(
+            context,
+            details.globalPosition,
+            count: section.count,
+            unread: section.unread,
+            load: () =>
+                _loadDays(section.days.last.day, section.days.first.day),
+          ),
+          onMore: () => showMailActionSheet(
+            context,
+            title: monthLabel(section.year, section.month),
+            count: section.count,
+            unread: section.unread,
+            load: () =>
+                _loadDays(section.days.last.day, section.days.first.day),
+          ),
         ),
         if (expanded)
           for (final day in section.days) _buildDay(day, now, nested: true),
@@ -204,6 +212,7 @@ class _SectionHeader extends StatelessWidget {
     required this.expanded,
     required this.onTap,
     required this.onMore,
+    required this.onSecondaryTapDown,
     this.nested = false,
     this.selectable = false,
     this.selected = false,
@@ -222,6 +231,7 @@ class _SectionHeader extends StatelessWidget {
 
   /// 이 묶음 전체에 실행할 동작을 고르는 시트를 연다.
   final VoidCallback onMore;
+  final GestureTapDownCallback onSecondaryTapDown;
 
   @override
   Widget build(BuildContext context) {
@@ -240,6 +250,7 @@ class _SectionHeader extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           onLongPress: onMore,
+          onSecondaryTapDown: onSecondaryTapDown,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 0, 4),
             child: Row(
@@ -339,12 +350,15 @@ class _DayMessagesState extends State<DayMessages> {
                 ),
                 if (_openSenders.contains(group.senderEmail))
                   for (final message in group.messages)
-                    MessageRow(
-                      message: message,
-                      showSender: false,
-                      showAvatar: false,
-                      timeOnly: true,
-                      indent: 48,
+                    ThreadLine.item(
+                      isLast: message == group.messages.last,
+                      child: MessageRow(
+                        message: message,
+                        showSender: false,
+                        showAvatar: false,
+                        timeOnly: true,
+                        indent: 48,
+                      ),
                     ),
               ],
             const SizedBox(height: 8),
@@ -373,8 +387,18 @@ class _SenderGroupRow extends StatelessWidget {
     final scheme = theme.colorScheme;
     final unread = group.unread;
     final weight = unread > 0 ? FontWeight.w700 : FontWeight.w400;
-    return InkWell(
+    // 접혀 있으면 안에 열린 메일이 있는지 이 줄에서 알 수 있게 한다.
+    final openId = MessageOpenScope.maybeOf(context)?.openId;
+    final row = SelectionTile(
+      selected: !open && group.messages.any((m) => m.id == openId),
       onTap: onTap,
+      onSecondaryTapDown: (details) => showGroupMenu(
+        context,
+        details.globalPosition,
+        count: group.messages.length,
+        unread: unread,
+        load: () async => group.messages,
+      ),
       onLongPress: () => showMailActionSheet(
         context,
         title: group.senderName,
@@ -383,7 +407,7 @@ class _SenderGroupRow extends StatelessWidget {
         load: () async => group.messages,
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
             SenderAvatar(email: group.senderEmail, name: group.senderName),
@@ -434,5 +458,6 @@ class _SenderGroupRow extends StatelessWidget {
         ),
       ),
     );
+    return open ? ThreadLine.start(child: row) : row;
   }
 }

@@ -1,25 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:email_groups/auth/desktop_google_auth.dart';
+import 'package:email_groups/auth/desktop_oauth.dart';
 import 'package:email_groups/auth/token_store.dart';
 import 'package:email_groups/data/mail_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-
-class _MemoryStore implements TokenStore {
-  String? value;
-
-  @override
-  Future<String?> read() async => value;
-
-  @override
-  Future<void> write(String value) async => this.value = value;
-
-  @override
-  Future<void> delete() async => value = null;
-}
 
 /// 브라우저 대신 로컬 주소로 결과를 돌려보낸다.
 Future<String> _visit(Uri uri) async {
@@ -41,7 +28,7 @@ http.Response _json(Object body, [int status = 200]) => http.Response.bytes(
 );
 
 void main() {
-  late _MemoryStore store;
+  late MemoryTokenStore store;
   late List<http.Request> requests;
   late DateTime now;
   var refreshCount = 0;
@@ -72,12 +59,14 @@ void main() {
     return http.Response('', 404);
   });
 
-  DesktopGoogleAuth auth({
+  DesktopOAuth auth({
     required Future<bool> Function(Uri) openBrowser,
     Duration timeout = const Duration(seconds: 5),
-  }) => DesktopGoogleAuth(
-    clientId: 'client-id',
-    clientSecret: 'client-secret',
+  }) => DesktopOAuth(
+    config: OAuthConfig.google(
+      clientId: 'client-id',
+      clientSecret: 'client-secret',
+    ),
     httpClient: client,
     store: store,
     openBrowser: openBrowser,
@@ -86,7 +75,7 @@ void main() {
   );
 
   setUp(() {
-    store = _MemoryStore();
+    store = MemoryTokenStore();
     requests = [];
     now = DateTime(2026, 12, 21, 15);
     refreshCount = 0;
@@ -181,7 +170,7 @@ void main() {
   });
 
   test('취소하거나 시간 안에 끝내지 않으면 null을 돌려준다', () async {
-    late DesktopGoogleAuth a;
+    late DesktopOAuth a;
     a = auth(
       openBrowser: (_) async {
         Future<void>.delayed(const Duration(milliseconds: 50), a.cancelSignIn);

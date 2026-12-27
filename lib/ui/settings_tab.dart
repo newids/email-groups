@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../accounts/mail_providers.dart';
 import '../data/mail_repository.dart';
+import 'account_widgets.dart';
+import 'add_account_screen.dart';
 import 'repository_scope.dart';
 import 'session_scope.dart';
 import 'widgets.dart';
@@ -42,11 +45,34 @@ class _SettingsTabState extends State<SettingsTab> {
         Expanded(
           child: ListView(
             children: [
+              const _SectionTitle('메일 계정'),
+              for (final account in session.accounts)
+                ListTile(
+                  leading: AccountAvatar(account),
+                  title: Text(account.email),
+                  subtitle: Text(
+                    account.id == session.active?.id
+                        ? '${providerById(account.providerId).name} · 보고 있는 계정'
+                        : providerById(account.providerId).name,
+                  ),
+                  onTap: account.id == session.active?.id
+                      ? null
+                      : () => session.select(account.id),
+                  trailing: IconButton(
+                    tooltip: '계정 빼기',
+                    icon: const Icon(Icons.logout),
+                    onPressed: _busy
+                        ? null
+                        : () => confirmRemoveAccount(context, account),
+                  ),
+                ),
               ListTile(
-                leading: const Icon(Icons.account_circle_outlined),
-                title: const Text('계정'),
-                subtitle: Text(repository.accountLabel),
+                leading: const Icon(Icons.add),
+                title: const Text('계정 추가'),
+                onTap: () => showAddAccount(context),
               ),
+              const Divider(),
+              _SectionTitle(repository.accountLabel),
               StreamBuilder<int>(
                 stream: _count,
                 builder: (context, snapshot) => ListTile(
@@ -62,7 +88,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   '최근 ${MailRepository.defaultSyncWindow.inDays}일',
                 ),
               ),
-              const Divider(),
               ListTile(
                 leading: const Icon(Icons.refresh),
                 title: const Text('저장된 메일을 지우고 다시 불러오기'),
@@ -76,17 +101,26 @@ class _SettingsTabState extends State<SettingsTab> {
                     : null,
                 onTap: () => _resync(repository),
               ),
-              ListTile(
-                leading: const Icon(Icons.logout),
-                title: Text(session.isSampleAccount ? '샘플 데이터 닫기' : '로그아웃'),
-                subtitle: const Text('이 기기에 저장한 메일 목록도 함께 지웁니다'),
-                enabled: !_busy,
-                onTap: session.signOut,
-              ),
             ],
           ),
         ),
       ],
     );
   }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.labelLarge
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ),
+  );
 }

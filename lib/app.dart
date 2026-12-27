@@ -31,7 +31,7 @@ class EmailGroupsApp extends StatelessWidget {
             theme: _theme(Brightness.light),
             darkTheme: _theme(Brightness.dark),
             // 계정이 바뀌면 열려 있던 화면을 모두 닫고 새로 시작한다.
-            key: ValueKey(repository?.accountId),
+            key: ObjectKey(repository),
             builder: (context, child) => repository == null
                 ? child!
                 : RepositoryScope(

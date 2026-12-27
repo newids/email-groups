@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import '../../domain/compose.dart';
 import '../../domain/mail_message.dart';
 import '../mail_source.dart';
 import 'gmail_api.dart';
@@ -123,6 +127,7 @@ class GmailSource implements MailSource {
   Future<void> applyAction(List<String> messageIds, MailAction action) {
     return switch (action) {
       MailAction.markRead => _modify(messageIds, remove: const ['UNREAD']),
+      MailAction.markUnread => _modify(messageIds, add: const ['UNREAD']),
       MailAction.archive => _modify(messageIds, remove: const ['INBOX']),
       MailAction.trash => _modify(
         messageIds,
@@ -136,6 +141,7 @@ class GmailSource implements MailSource {
   Future<void> undoAction(List<String> messageIds, MailAction action) {
     return switch (action) {
       MailAction.markRead => _modify(messageIds, add: const ['UNREAD']),
+      MailAction.markUnread => _modify(messageIds, remove: const ['UNREAD']),
       MailAction.archive => _modify(messageIds, add: const ['INBOX']),
       MailAction.trash => _modify(
         messageIds,
@@ -144,6 +150,43 @@ class GmailSource implements MailSource {
       ),
     };
   }
+
+  @override
+  Future<MailHeaders> fetchHeaders(String messageId) async => parseReplyHeaders(
+    await api.getMessage(
+      messageId,
+      format: 'metadata',
+      metadataHeaders: const [
+        'Message-ID',
+        'References',
+        'Reply-To',
+        'To',
+        'Cc',
+      ],
+    ),
+  );
+
+  @override
+  Future<Uint8List> fetchRaw(String messageId) async {
+    final json = await api.getMessage(messageId, format: 'raw');
+    return base64Url.decode(base64Url.normalize(json['raw'] as String));
+  }
+
+  @override
+  bool get canSend => true;
+
+  @override
+  Future<void> send(OutgoingMail mail) => api.sendMessage(
+    raw: base64Url.encode(
+      ascii.encode(
+        buildMime(mail, from: MailAddress(email), date: DateTime.now()),
+      ),
+    ),
+    threadId: mail.threadId,
+  );
+
+  @override
+  Future<void> close() async {}
 
   Future<void> _modify(
     List<String> ids, {

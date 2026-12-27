@@ -59,6 +59,23 @@ class MessageBodies extends Table {
   Set<Column> get primaryKey => {accountId, id};
 }
 
+/// 이 앱에 연결한 메일 계정. 비밀번호와 토큰은 여기에 두지 않는다.
+@DataClassName('AccountRow')
+class Accounts extends Table {
+  TextColumn get id => text()();
+  TextColumn get kind => text()();
+  TextColumn get providerId => text()();
+  TextColumn get email => text()();
+
+  /// 서버 주소 같은 설정(JSON).
+  TextColumn get settings => text()();
+  IntColumn get addedAt => integer()();
+  IntColumn get lastUsedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// 하루치 메일 집계.
 class DaySummary {
   const DaySummary({
@@ -110,7 +127,9 @@ class SenderSummary {
 
 enum SenderSort { recent, count, unread, name }
 
-@DriftDatabase(tables: [Messages, SyncStates, PendingActions, MessageBodies])
+@DriftDatabase(
+  tables: [Messages, SyncStates, PendingActions, MessageBodies, Accounts],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
 
@@ -122,12 +141,13 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       if (from < 2) await m.createTable(messageBodies);
+      if (from < 3) await m.createTable(accounts);
     },
   );
 
@@ -298,6 +318,26 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> cacheBody(MessageBody body) =>
       into(messageBodies).insertOnConflictUpdate(body);
+
+  Stream<Message?> watchMessage(String accountId, String id) {
+    return (select(messages)
+          ..where((m) => m.accountId.equals(accountId) & m.id.equals(id)))
+        .watchSingleOrNull();
+  }
+
+  Future<List<AccountRow>> allAccounts() =>
+      (select(accounts)..orderBy([(a) => OrderingTerm.asc(a.addedAt)])).get();
+
+  Future<void> saveAccount(AccountRow row) =>
+      into(accounts).insertOnConflictUpdate(row);
+
+  Future<void> touchAccount(String id, DateTime at) =>
+      (update(accounts)..where((a) => a.id.equals(id))).write(
+        AccountsCompanion(lastUsedAt: Value(at.millisecondsSinceEpoch)),
+      );
+
+  Future<void> deleteAccount(String id) =>
+      (delete(accounts)..where((a) => a.id.equals(id))).go();
 
   Stream<int> watchMessageCount(String accountId) {
     final count = messages.id.count();

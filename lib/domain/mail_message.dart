@@ -30,7 +30,7 @@ class MailMessage {
 enum MailCategory { primary, promotions, social, updates }
 
 /// 묶음 단위로 실행하는 동작.
-enum MailAction { markRead, archive, trash }
+enum MailAction { markRead, markUnread, archive, trash }
 
 /// 발신자 주소를 묶기 기준으로 쓸 수 있게 정리한다.
 String normalizeEmail(String email) => email.trim().toLowerCase();

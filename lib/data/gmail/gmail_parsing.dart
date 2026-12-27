@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/compose.dart';
 import '../../domain/mail_message.dart';
 import '../mail_source.dart';
 
@@ -49,6 +50,30 @@ MailMessage parseMessageMetadata(Map<String, dynamic> json) {
     // metadata 형식에는 첨부 정보가 없어서 본문 형식으로 추정한다.
     hasAttachment: contentType.startsWith('multipart/mixed'),
     category: _category(labels),
+  );
+}
+
+/// 답장에 쓸 머리글을 꺼낸다. 형식이 잘못된 주소는 건너뛴다.
+MailHeaders parseReplyHeaders(Map<String, dynamic> json) {
+  final headers = _headers(json);
+  List<MailAddress> addresses(String name) {
+    try {
+      return parseAddressList(headers[name] ?? '');
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  final messageId = headers['message-id']?.trim();
+  return MailHeaders(
+    messageId: messageId == null || messageId.isEmpty ? null : messageId,
+    references: [
+      for (final id in (headers['references'] ?? '').split(RegExp(r'\s+')))
+        if (id.isNotEmpty) id,
+    ],
+    replyTo: addresses('reply-to'),
+    to: addresses('to'),
+    cc: addresses('cc'),
   );
 }
 

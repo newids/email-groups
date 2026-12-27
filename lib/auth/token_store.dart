@@ -14,19 +14,40 @@ abstract class TokenStore {
 ///
 /// Linux에서는 키링 서비스가 없는 환경이 흔하고, 그런 환경에서 보안 저장소
 /// 플러그인을 부르면 앱이 강제 종료되기 때문에 파일에 보관한다.
-TokenStore createTokenStore() =>
-    Platform.isLinux ? FileTokenStore() : const SecureTokenStore();
+///
+/// [name]은 계정마다 다른 값이다.
+TokenStore createTokenStore(String name) =>
+    Platform.isLinux ? FileTokenStore(name: name) : SecureTokenStore(name);
+
+/// 앱이 켜져 있는 동안만 기억한다.
+class MemoryTokenStore implements TokenStore {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String value) async => this.value = value;
+
+  @override
+  Future<void> delete() async => value = null;
+}
 
 /// 앱 데이터 폴더의 파일에 보관한다. 파일은 소유자만 읽고 쓸 수 있게 만든다.
 /// 내용은 암호화하지 않으므로 같은 사용자 계정으로 실행되는 프로그램은 읽을 수 있다.
 class FileTokenStore implements TokenStore {
-  FileTokenStore({Future<Directory> Function()? directory})
-    : _directory = directory ?? getApplicationSupportDirectory;
+  FileTokenStore({
+    this.name = 'google_auth',
+    Future<Directory> Function()? directory,
+  }) : _directory = directory ?? getApplicationSupportDirectory;
 
+  /// 파일 이름. 메일 주소처럼 파일 이름에 쓸 수 없는 글자가 들어갈 수 있어
+  /// 기록할 때 바꿔 쓴다.
+  final String name;
   final Future<Directory> Function() _directory;
 
   Future<File> _file() async =>
-      File('${(await _directory()).path}/google_auth.json');
+      File('${(await _directory()).path}/${Uri.encodeComponent(name)}.json');
 
   @override
   Future<String?> read() async {
@@ -69,9 +90,9 @@ class FileTokenStore implements TokenStore {
 /// 보안 저장소를 쓸 수 없는 환경에서는 보관하지 않고 넘어간다.
 /// 이 경우 로그인은 앱을 끌 때까지만 유지된다.
 class SecureTokenStore implements TokenStore {
-  const SecureTokenStore();
+  const SecureTokenStore(this._key);
 
-  static const _key = 'google_desktop_auth';
+  final String _key;
 
   /// 서명 팀 없이 빌드한 macOS 앱은 Keychain Sharing 권한을 쓸 수 없다.
   /// 그런 빌드에서는 `--dart-define=MACOS_LEGACY_KEYCHAIN=true`를 넘겨

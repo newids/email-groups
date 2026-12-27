@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import '../domain/compose.dart';
 import '../domain/mail_message.dart';
 
 /// 메일 목록 한 페이지.
@@ -77,4 +80,18 @@ abstract class MailSource {
   Future<void> applyAction(List<String> messageIds, MailAction action);
 
   Future<void> undoAction(List<String> messageIds, MailAction action);
+
+  /// 답장에 필요한 머리글(받는 사람, 참조, 메시지 id).
+  Future<MailHeaders> fetchHeaders(String messageId);
+
+  /// 메일 원문(.eml).
+  Future<Uint8List> fetchRaw(String messageId);
+
+  /// 이 계정으로 메일을 보낼 수 있는지.
+  bool get canSend;
+
+  Future<void> send(OutgoingMail mail);
+
+  /// 열어 둔 연결을 닫는다. 이후 다시 쓰면 새로 연결한다.
+  Future<void> close();
 }

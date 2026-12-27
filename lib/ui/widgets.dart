@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../domain/labels.dart';
-import 'mail_actions.dart';
+import 'account_widgets.dart';
+import 'message_commands.dart';
 import 'message_screen.dart';
 import 'pane_scope.dart';
 import 'repository_scope.dart';
@@ -123,118 +124,239 @@ class MessageRow extends StatelessWidget {
         ? scheme.onSurface
         : scheme.onSurfaceVariant;
 
-    return Material(
-      color: selected
-          ? scheme.secondaryContainer
-          : isOpen
-          ? scheme.surfaceContainerHigh
-          : Colors.transparent,
-      child: InkWell(
-        onTap:
-            onTap ??
-            () {
-              // 넓은 화면에서는 오른쪽 구획에, 좁은 화면에서는 새 화면으로 연다.
-              if (pane != null) {
-                pane.onOpen(message);
-              } else {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MessageScreen(message: message),
-                  ),
-                );
-              }
-            },
-        onLongPress:
-            onLongPress ??
-            () => showMailActionSheet(
-              context,
-              title: message.subject,
-              count: 1,
-              unread: message.isUnread ? 1 : 0,
-              load: () async => [message],
-            ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16 + indent, 10, 16, 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (selected) ...[
-                Icon(Icons.check_circle, color: scheme.primary, size: 22),
-                const SizedBox(width: 12),
-              ],
-              if (showAvatar) ...[
-                SenderAvatar(
-                  email: message.senderEmail,
-                  name: message.senderName,
+    return SelectionTile(
+      selected: selected || isOpen,
+      indent: indent,
+      onTap:
+          onTap ??
+          () {
+            // 넓은 화면에서는 오른쪽 구획에, 좁은 화면에서는 새 화면으로 연다.
+            if (pane != null) {
+              pane.onOpen(message);
+            } else {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => MessageScreen(message: message),
                 ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            showSender ? message.senderName : message.subject,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight: weight,
-                              color: titleColor,
-                            ),
-                          ),
-                        ),
-                        if (message.hasAttachment)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: Icon(
-                              Icons.attach_file,
-                              size: 15,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        const SizedBox(width: 8),
-                        Text(
-                          timeOnly ? timeLabel(at) : shortDateLabel(at, now),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: message.isUnread
-                                ? scheme.primary
-                                : scheme.onSurfaceVariant,
+              );
+            }
+          },
+      onLongPress: onLongPress ?? () => showMessageSheet(context, message),
+      onSecondaryTapDown: (details) =>
+          showMessageMenu(context, details.globalPosition, message),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (selected) ...[
+              Icon(Icons.check_circle, color: scheme.primary, size: 22),
+              const SizedBox(width: 12),
+            ],
+            if (showAvatar) ...[
+              SenderAvatar(
+                email: message.senderEmail,
+                name: message.senderName,
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          showSender ? message.senderName : message.subject,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
                             fontWeight: weight,
+                            color: titleColor,
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    if (showSender)
-                      Text(
-                        message.subject,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: weight,
-                          color: titleColor,
                         ),
                       ),
+                      if (message.hasAttachment)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Icon(
+                            Icons.attach_file,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                      Text(
+                        timeOnly ? timeLabel(at) : shortDateLabel(at, now),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: message.isUnread
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                          fontWeight: weight,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  if (showSender)
                     Text(
-                      message.snippet,
+                      message.subject,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                        fontWeight: weight,
+                        color: titleColor,
                       ),
                     ),
-                  ],
-                ),
+                  Text(
+                    message.snippet,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 목록의 한 줄. 골라져 있으면 둥근 배경으로 구분한다.
+class SelectionTile extends StatelessWidget {
+  const SelectionTile({
+    super.key,
+    required this.selected,
+    required this.child,
+    this.indent = 0,
+    this.onTap,
+    this.onLongPress,
+    this.onSecondaryTapDown,
+  });
+
+  final bool selected;
+  final double indent;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final GestureTapDownCallback? onSecondaryTapDown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(8 + indent, 2, 8, 2),
+        child: Material(
+          color: selected
+              ? Theme.of(context).colorScheme.secondaryContainer
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onSecondaryTapDown: onSecondaryTapDown,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: child,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// 묶음과 그 안의 메일을 잇는 선. 발신자 아이콘 아래에서 내려와
+/// 각 메일 앞으로 꺾인다.
+class ThreadLine extends StatelessWidget {
+  const ThreadLine.start({super.key, required this.child})
+    : _isStart = true,
+      isLast = false;
+
+  const ThreadLine.item({super.key, required this.isLast, required this.child})
+    : _isStart = false;
+
+  /// 묶음 줄이면 true. 아이콘 아래부터 선을 시작한다.
+  final bool _isStart;
+
+  /// 묶음의 마지막 메일이면 선을 여기에서 끝낸다.
+  final bool isLast;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _ThreadLinePainter(
+      color: Theme.of(context).colorScheme.outline,
+      isStart: _isStart,
+      isLast: isLast,
+    ),
+    child: child,
+  );
+}
+
+class _ThreadLinePainter extends CustomPainter {
+  const _ThreadLinePainter({
+    required this.color,
+    required this.isStart,
+    required this.isLast,
+  });
+
+  /// 발신자 아이콘(반지름 18)의 가운데 위치.
+  static const _x = 34.0;
+  static const _avatarRadius = 18.0;
+
+  /// 들여 쓴 메일 줄의 첫 글줄 높이와, 줄 배경이 시작하는 위치.
+  static const _itemY = 22.0;
+  static const _itemX = 54.0;
+  static const _corner = 8.0;
+
+  final Color color;
+  final bool isStart;
+  final bool isLast;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    if (isStart) {
+      canvas.drawLine(
+        Offset(_x, size.height / 2 + _avatarRadius + 4),
+        Offset(_x, size.height),
+        paint,
+      );
+      return;
+    }
+    canvas.drawPath(
+      Path()
+        ..moveTo(_x, 0)
+        ..lineTo(_x, _itemY - _corner)
+        ..quadraticBezierTo(_x, _itemY, _x + _corner, _itemY)
+        ..lineTo(_itemX, _itemY),
+      paint,
+    );
+    if (!isLast) {
+      canvas.drawLine(
+        const Offset(_x, _itemY - _corner),
+        Offset(_x, size.height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ThreadLinePainter oldDelegate) =>
+      color != oldDelegate.color ||
+      isStart != oldDelegate.isStart ||
+      isLast != oldDelegate.isLast;
 }
 
 /// 내용이 없을 때 화면 가운데에 보여주는 안내.
@@ -282,6 +404,8 @@ class TabHeader extends StatelessWidget {
             ),
           ),
           ?trailing,
+          // 넓은 화면에서는 사이드바에 계정 목록이 있다.
+          if (MessageOpenScope.maybeOf(context) == null) const AccountButton(),
         ],
       ),
     );

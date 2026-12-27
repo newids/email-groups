@@ -6,7 +6,7 @@ import '../data/database.dart';
 import '../data/mail_source.dart';
 import '../domain/labels.dart';
 import '../domain/mail_message.dart';
-import 'mail_actions.dart';
+import 'message_commands.dart';
 import 'pane_scope.dart';
 import 'repository_scope.dart';
 import 'widgets.dart';
@@ -22,42 +22,55 @@ class MessageScreen extends StatefulWidget {
   final Message message;
 
   @override
-  State<MessageScreen> createState() => _MessageScreenState();
+  State<MessageScreen> createState() => MessageScreenState();
 }
 
-class _MessageScreenState extends State<MessageScreen> {
+class MessageScreenState extends State<MessageScreen> {
   Future<MailBody>? _body;
 
   /// 원격 이미지를 불러올지. 추적을 막기 위해 처음에는 끈다.
   bool _showImages = false;
 
+  /// 메일의 최신 상태. 읽음 표시가 바뀌면 버튼도 바뀐다.
+  late Stream<Message?> _latest;
+  late Message _current;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_body == null) {
-      final repository = RepositoryScope.of(context).repository;
-      _body = repository.loadBody(widget.message.id);
-      // 메일을 열면 읽은 것으로 처리한다. 실패해도 화면에는 알리지 않는다.
-      repository
-          .applyAction([widget.message], MailAction.markRead)
-          .catchError((_) => null);
-    }
+    if (_body == null) _load();
   }
 
-  /// 메일을 보관하거나 삭제하고 목록으로 돌아간다.
-  Future<void> _remove(MailAction action) async {
+  @override
+  void didUpdateWidget(MessageScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.id != widget.message.id) _load();
+  }
+
+  void _load() {
+    final repository = RepositoryScope.of(context).repository;
+    _current = widget.message;
+    _showImages = false;
+    _latest = repository.watchMessage(widget.message.id);
+    _body = repository.loadBody(widget.message.id);
+    // 메일을 열면 읽은 것으로 처리한다. 실패해도 화면에는 알리지 않는다.
+    repository
+        .applyAction([widget.message], MailAction.markRead)
+        .catchError((_) => null);
+  }
+
+  /// 이 메일에 [command]를 실행한다. 보관하거나 삭제했으면 목록으로 돌아간다.
+  Future<void> run(MessageCommand command) async {
     final navigator = Navigator.of(context);
-    final done = await performMailAction(
+    final message = _current;
+    final removed = await runMessageCommand(
       context,
-      action,
-      () async => [widget.message],
+      command,
+      message,
+      remoteImages: _showImages,
     );
-    if (!done) return;
-    if (widget.onClose case final onClose?) {
-      onClose();
-    } else {
-      navigator.pop();
-    }
+    // 넓은 화면에서는 MessageOpenScope가 알림을 받아 닫는다.
+    if (removed && mounted && widget.onClose == null) navigator.pop();
   }
 
   Future<bool> _open(Uri uri) async {
@@ -77,7 +90,6 @@ class _MessageScreenState extends State<MessageScreen> {
     final now = scope.now();
     final message = widget.message;
     final at = DateTime.fromMillisecondsSinceEpoch(message.receivedAt);
-    final webUri = scope.repository.source.webUri(message.threadId);
     final onClose = widget.onClose;
     final appBar = AppBar(
       primary: onClose == null,
@@ -89,27 +101,19 @@ class _MessageScreenState extends State<MessageScreen> {
               icon: const Icon(Icons.close),
               onPressed: onClose,
             ),
-      actions: [
-        IconButton(
-          tooltip: '보관',
-          icon: Icon(actionIcons[MailAction.archive]),
-          onPressed: () => _remove(MailAction.archive),
-        ),
-        IconButton(
-          tooltip: '삭제',
-          icon: Icon(actionIcons[MailAction.trash]),
-          onPressed: () => _remove(MailAction.trash),
-        ),
-        if (webUri != null)
-          TextButton.icon(
-            onPressed: () => _open(webUri),
-            icon: const Icon(Icons.open_in_new, size: 18),
-            label: const Text('Gmail에서 열기'),
-          ),
-        const SizedBox(width: 8),
-      ],
+      titleSpacing: 0,
+      title: StreamBuilder<Message?>(
+        stream: _latest,
+        builder: (context, snapshot) {
+          _current = snapshot.data?.id == message.id ? snapshot.data! : message;
+          return MessageToolbar(message: _current, onCommand: run);
+        },
+      ),
+      actions: const [SizedBox(width: 8)],
     );
     final body = ListView(
+      // 다른 메일을 열면 처음 위치에서 시작한다.
+      key: ValueKey(message.id),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
       children: [
         Text(
@@ -183,7 +187,7 @@ class _MessageScreenState extends State<MessageScreen> {
                 HtmlWidget(
                   html,
                   // 이미지 표시 여부가 바뀌면 처음부터 다시 그린다.
-                  key: ValueKey(_showImages),
+                  key: ValueKey((message.id, _showImages)),
                   factoryBuilder: () => _MailWidgetFactory(_showImages),
                   onTapUrl: (url) {
                     final uri = Uri.tryParse(url);

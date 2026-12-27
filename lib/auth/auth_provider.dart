@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 
-import 'desktop_google_auth.dart';
+import '../accounts/mail_account.dart';
+import 'desktop_oauth.dart';
 import 'google_auth.dart';
+import 'token_store.dart';
 
 /// 로그인과 접근 토큰 발급을 맡는 쪽이 따르는 인터페이스.
 abstract class AuthProvider {
@@ -29,15 +31,26 @@ abstract class AuthProvider {
   Future<void> signOut();
 }
 
-/// 실행 중인 기기에 맞는 로그인 구현을 고른다.
-AuthProvider createAuthProvider() {
-  if (!kIsWeb &&
-      const {
-        TargetPlatform.linux,
-        TargetPlatform.macOS,
-        TargetPlatform.windows,
-      }.contains(defaultTargetPlatform)) {
-    return DesktopGoogleAuth();
-  }
-  return GoogleAuth();
-}
+bool get isDesktop =>
+    !kIsWeb &&
+    const {
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }.contains(defaultTargetPlatform);
+
+/// 계정 종류와 실행 중인 기기에 맞는 로그인 구현을 고른다.
+/// 이 기기에서 쓸 수 없는 종류면 null.
+AuthProvider? createAuthProvider(AccountKind kind, TokenStore store) =>
+    switch (kind) {
+      AccountKind.google when isDesktop => DesktopOAuth(
+        config: OAuthConfig.google(),
+        store: store,
+      ),
+      AccountKind.google => GoogleAuth.shared,
+      AccountKind.microsoft when isDesktop => DesktopOAuth(
+        config: OAuthConfig.microsoft(),
+        store: store,
+      ),
+      _ => null,
+    };

@@ -128,71 +128,82 @@ class _SenderTabState extends State<SenderTab> {
                     final sender = senders[index];
                     final onSelect = widget.onSelectSender;
                     final picked = widget.selected;
-                    return ListTile(
-                      selected:
-                          picked != null &&
-                          picked.email == sender.email &&
-                          picked.isDomain == sender.isDomain,
-                      selectedTileColor: scheme.secondaryContainer,
-                      selectedColor: scheme.onSecondaryContainer,
-                      leading: SenderAvatar(
-                        email: sender.email,
-                        name: sender.name,
-                        radius: 20,
-                      ),
-                      title: Text(
-                        sender.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: sender.unread > 0
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                        ),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sender.addressLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            '${sender.count}통 · 최근 '
-                            '${shortDateLabel(sender.lastReceivedAt, now)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                      isThreeLine: true,
-                      trailing: sender.unread > 0
-                          ? UnreadBadge(sender.unread)
-                          : null,
-                      onLongPress: () => showMailActionSheet(
+                    Future<List<Message>> load() => RepositoryScope.of(context)
+                        .repository
+                        .watchMessagesFromSender(
+                          sender.email,
+                          filter: _filter!,
+                          byDomain: sender.isDomain,
+                        )
+                        .first;
+                    return GestureDetector(
+                      onSecondaryTapDown: (details) => showGroupMenu(
                         context,
-                        title: sender.name,
+                        details.globalPosition,
                         count: sender.count,
                         unread: sender.unread,
-                        load: () => RepositoryScope.of(context).repository
-                            .watchMessagesFromSender(
-                              sender.email,
-                              filter: _filter!,
-                              byDomain: sender.isDomain,
-                            )
-                            .first,
+                        load: load,
                       ),
-                      onTap: onSelect != null
-                          ? () => onSelect(sender)
-                          : () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => SenderDetailScreen(
-                                  sender: sender,
-                                  filter: _filter!,
+                      child: ListTile(
+                        selected:
+                            picked != null &&
+                            picked.email == sender.email &&
+                            picked.isDomain == sender.isDomain,
+                        selectedTileColor: scheme.secondaryContainer,
+                        selectedColor: scheme.onSecondaryContainer,
+                        leading: SenderAvatar(
+                          email: sender.email,
+                          name: sender.name,
+                          radius: 20,
+                        ),
+                        title: Text(
+                          sender.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: sender.unread > 0
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                          ),
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              sender.addressLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              '${sender.count}통 · 최근 '
+                              '${shortDateLabel(sender.lastReceivedAt, now)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                        isThreeLine: true,
+                        trailing: sender.unread > 0
+                            ? UnreadBadge(sender.unread)
+                            : null,
+                        onLongPress: () => showMailActionSheet(
+                          context,
+                          title: sender.name,
+                          count: sender.count,
+                          unread: sender.unread,
+                          load: load,
+                        ),
+                        onTap: onSelect != null
+                            ? () => onSelect(sender)
+                            : () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => SenderDetailScreen(
+                                    sender: sender,
+                                    filter: _filter!,
+                                  ),
                                 ),
                               ),
-                            ),
+                      ),
                     );
                   },
                 ),

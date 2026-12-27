@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
+import '../domain/compose.dart';
 import '../domain/mail_message.dart';
 import 'database.dart';
 import 'mail_source.dart';
@@ -54,6 +55,15 @@ class MailRepository {
     return _running ??= _runSync().whenComplete(() => _running = null);
   }
 
+  /// 계정을 뺄 때 부른다. 진행 중인 동기화가 더 저장하지 않도록 멈춘다.
+  Future<void> close() async {
+    _closed = true;
+    await _running;
+    await source.close();
+  }
+
+  bool _closed = false;
+
   Future<void> _runSync() async {
     status.value = const SyncStatus(syncing: true);
     try {
@@ -77,6 +87,7 @@ class MailRepository {
   /// [cursor] 이후에 바뀐 내용만 받아 반영한다.
   Future<void> syncIncremental(String cursor) async {
     final delta = await source.listChanges(cursor);
+    if (_closed) return;
     await db.transaction(() async {
       await db.upsertMessages([for (final m in delta.upserted) _toRow(m)]);
       await db.deleteMessages(accountId, delta.removedIds);
@@ -93,6 +104,7 @@ class MailRepository {
     String? cursor;
     do {
       final page = await source.listMessages(since: from, pageToken: pageToken);
+      if (_closed) return;
       await db.upsertMessages([for (final m in page.messages) _toRow(m)]);
       pageToken = page.nextPageToken;
       cursor = page.cursor ?? cursor;
@@ -169,7 +181,13 @@ class MailRepository {
   ) async {
     final ids = [
       for (final m in targets)
-        if (m.inInbox && (action != MailAction.markRead || m.isUnread)) m.id,
+        if (m.inInbox &&
+            switch (action) {
+              MailAction.markRead => m.isUnread,
+              MailAction.markUnread => !m.isUnread,
+              MailAction.archive || MailAction.trash => true,
+            })
+          m.id,
     ];
     if (ids.isEmpty) return null;
     final applied = AppliedAction(action, ids);
@@ -212,10 +230,10 @@ class MailRepository {
 
   Future<void> _setLocal(AppliedAction applied, {required bool undone}) {
     return switch (applied.action) {
-      MailAction.markRead => db.setFlags(
+      MailAction.markRead || MailAction.markUnread => db.setFlags(
         accountId,
         applied.messageIds,
-        isUnread: undone,
+        isUnread: (applied.action == MailAction.markUnread) != undone,
       ),
       MailAction.archive || MailAction.trash => db.setFlags(
         accountId,
@@ -267,6 +285,26 @@ class MailRepository {
       ),
     );
     return body;
+  }
+
+  /// 메일 한 통의 현재 상태. 기기에서 지워지면 null.
+  Stream<Message?> watchMessage(String messageId) =>
+      db.watchMessage(accountId, messageId);
+
+  /// 답장이나 전달의 바탕이 될 원본 메일을 모은다.
+  Future<QuotedMail> loadForQuote(Message message) async {
+    final (body, headers) = await (
+      loadBody(message.id),
+      source.fetchHeaders(message.id),
+    ).wait;
+    return QuotedMail(
+      from: MailAddress(message.senderEmail, message.senderName),
+      subject: message.subject,
+      text: body.text,
+      at: DateTime.fromMillisecondsSinceEpoch(message.receivedAt),
+      headers: headers,
+      threadId: message.threadId,
+    );
   }
 
   Stream<int> watchMessageCount() => db.watchMessageCount(accountId);

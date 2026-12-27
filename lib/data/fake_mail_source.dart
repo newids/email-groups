@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
+import '../domain/compose.dart';
 import '../domain/mail_message.dart';
 import 'mail_source.dart';
 
@@ -21,7 +24,7 @@ class FakeMailSource implements MailSource {
   List<MailMessage>? _cache;
 
   /// 동작을 적용한 결과. 실제 서버처럼 다시 받아도 유지된다.
-  final Set<String> _readIds = {};
+  final Map<String, bool> _unread = {};
   final Set<String> _removedIds = {};
 
   @override
@@ -40,7 +43,10 @@ class FakeMailSource implements MailSource {
     final matching = [
       for (final m in _all)
         if (!m.receivedAt.isBefore(since) && !_removedIds.contains(m.id))
-          _readIds.contains(m.id) ? _asRead(m) : m,
+          switch (_unread[m.id]) {
+            null => m,
+            final unread => _withUnread(m, unread),
+          },
     ];
     final start = pageToken == null ? 0 : int.parse(pageToken);
     final end = min(start + pageSize, matching.length);
@@ -80,8 +86,8 @@ class FakeMailSource implements MailSource {
   @override
   Future<void> applyAction(List<String> messageIds, MailAction action) async {
     switch (action) {
-      case MailAction.markRead:
-        _readIds.addAll(messageIds);
+      case MailAction.markRead || MailAction.markUnread:
+        _setUnread(messageIds, action == MailAction.markUnread);
       case MailAction.archive || MailAction.trash:
         _removedIds.addAll(messageIds);
     }
@@ -90,14 +96,54 @@ class FakeMailSource implements MailSource {
   @override
   Future<void> undoAction(List<String> messageIds, MailAction action) async {
     switch (action) {
-      case MailAction.markRead:
-        _readIds.removeAll(messageIds);
+      case MailAction.markRead || MailAction.markUnread:
+        _setUnread(messageIds, action == MailAction.markRead);
       case MailAction.archive || MailAction.trash:
         _removedIds.removeAll(messageIds);
     }
   }
 
-  static MailMessage _asRead(MailMessage m) => MailMessage(
+  void _setUnread(List<String> ids, bool unread) {
+    for (final id in ids) {
+      _unread[id] = unread;
+    }
+  }
+
+  @override
+  Future<MailHeaders> fetchHeaders(String messageId) async => MailHeaders(
+    messageId: '<$messageId@sample.example>',
+    to: const [
+      MailAddress('me@sample.example', '나'),
+      MailAddress('team@sample.example', '프로젝트 팀'),
+    ],
+  );
+
+  @override
+  Future<Uint8List> fetchRaw(String messageId) async {
+    final message = _all.firstWhere((m) => m.id == messageId);
+    final body = await fetchBody(messageId);
+    final headers = await fetchHeaders(messageId);
+    return utf8.encode(
+      buildMime(
+        OutgoingMail(to: headers.to, subject: message.subject, text: body.text),
+        from: MailAddress(message.senderEmail, message.senderName),
+        date: message.receivedAt,
+        html: body.html,
+      ),
+    );
+  }
+
+  @override
+  bool get canSend => false;
+
+  @override
+  Future<void> send(OutgoingMail mail) async =>
+      throw StateError('샘플 데이터에서는 메일을 보낼 수 없습니다.');
+
+  @override
+  Future<void> close() async {}
+
+  static MailMessage _withUnread(MailMessage m, bool unread) => MailMessage(
     id: m.id,
     threadId: m.threadId,
     senderEmail: m.senderEmail,
@@ -105,7 +151,7 @@ class FakeMailSource implements MailSource {
     subject: m.subject,
     snippet: m.snippet,
     receivedAt: m.receivedAt,
-    isUnread: false,
+    isUnread: unread,
     inInbox: m.inInbox,
     hasAttachment: m.hasAttachment,
     category: m.category,

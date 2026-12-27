@@ -38,13 +38,15 @@ jobs:
 
       - name: Build
         env:
-          # 저장소 Secrets에 값이 없으면 로그인 없이 샘플 데이터만 쓸 수 있는 빌드가 된다.
+          # 저장소 Secrets에 값이 없으면 그 서비스의 로그인만 꺼진 빌드가 된다.
           GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
         run: |
           flutter build macos --release \
             "--dart-define=GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID" \
             "--dart-define=GOOGLE_DESKTOP_CLIENT_SECRET=$GOOGLE_DESKTOP_CLIENT_SECRET" \
+            "--dart-define=MICROSOFT_CLIENT_ID=$MICROSOFT_CLIENT_ID" \
             --dart-define=MACOS_LEGACY_KEYCHAIN=true
 
       - name: Check the app

@@ -34,12 +34,16 @@ class MessageOpenScope extends InheritedWidget {
     super.key,
     required this.openId,
     required this.onOpen,
+    required this.onRemoved,
     required super.child,
   });
 
   /// 지금 열려 있는 메일의 id.
   final String? openId;
   final ValueChanged<Message> onOpen;
+
+  /// 보관하거나 삭제한 메일의 id를 알린다. 열려 있던 메일이면 닫는다.
+  final ValueChanged<Set<String>> onRemoved;
 
   static MessageOpenScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MessageOpenScope>();

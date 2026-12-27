@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/mail_repository.dart';
 import '../data/mail_source.dart';
 import '../domain/mail_message.dart';
+import 'account_widgets.dart';
+import 'add_account_screen.dart';
 import 'date_tab.dart';
 import 'filter_bar.dart';
 import 'pane_scope.dart';
@@ -54,14 +56,19 @@ class _HomeScreenState extends State<HomeScreen> {
           final count = snapshot.data;
           // 보여줄 메일이 아직 없으면 전체 화면으로 진행 상황이나 오류를 알린다.
           if (count == null || (count == 0 && status.syncing)) {
-            return const Scaffold(
+            return Scaffold(
               body: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 16),
-                    Text('메일 목록을 불러오는 중입니다'),
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 16),
+                    const Text('메일 목록을 불러오는 중입니다'),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () => showAccountSheet(context),
+                      child: const Text('계정 선택'),
+                    ),
                   ],
                 ),
               ),
@@ -138,7 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 String _describe(Object error) => error is AuthRequiredException
-    ? 'Google 로그인이 만료되었습니다. 로그아웃한 뒤 다시 로그인해 주세요.'
+    ? '로그인이 만료되었거나 거절되었습니다. 다시 로그인해 주세요.'
     : '메일을 불러오지 못했습니다.\n$error';
 
 class _SyncErrorScreen extends StatelessWidget {
@@ -149,6 +156,7 @@ class _SyncErrorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final account = SessionScope.of(context).active!;
     return Scaffold(
       body: Center(
         child: Padding(
@@ -158,10 +166,21 @@ class _SyncErrorScreen extends StatelessWidget {
             children: [
               Text(_describe(error), textAlign: TextAlign.center),
               const SizedBox(height: 16),
-              FilledButton(onPressed: onRetry, child: const Text('다시 시도')),
+              if (error is AuthRequiredException)
+                FilledButton(
+                  onPressed: () => showSignInAgain(context, account),
+                  child: const Text('다시 로그인'),
+                )
+              else
+                FilledButton(onPressed: onRetry, child: const Text('다시 시도')),
+              const SizedBox(height: 8),
               TextButton(
-                onPressed: SessionScope.of(context).signOut,
-                child: const Text('로그아웃'),
+                onPressed: () => showAccountSheet(context),
+                child: const Text('계정 선택'),
+              ),
+              TextButton(
+                onPressed: () => confirmRemoveAccount(context, account),
+                child: const Text('이 계정 빼기'),
               ),
             ],
           ),
@@ -194,7 +213,14 @@ class _SyncErrorBar extends StatelessWidget {
                 style: TextStyle(color: scheme.onErrorContainer),
               ),
             ),
-            TextButton(onPressed: onRetry, child: const Text('다시 시도')),
+            if (error is AuthRequiredException)
+              TextButton(
+                onPressed: () =>
+                    showSignInAgain(context, SessionScope.of(context).active!),
+                child: const Text('다시 로그인'),
+              )
+            else
+              TextButton(onPressed: onRetry, child: const Text('다시 시도')),
           ],
         ),
       ),
