@@ -25,7 +25,7 @@
 | iOS | 번들 ID | iOS 빌드의 `GOOGLE_IOS_CLIENT_ID` |
 | 데스크톱 앱 | 이름만 입력 | 데스크톱 빌드의 `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_DESKTOP_CLIENT_SECRET` |
 
-- 패키지 이름과 번들 ID는 현재 임시값 `com.example.emailGroups`(iOS), `com.example.email_groups`(Android)이다. 실제 ID를 정하면 `android/app/build.gradle.kts`의 `applicationId`와 Xcode의 Bundle Identifier를 먼저 바꾼다.
+- Android의 패키지 이름과 iOS의 번들 ID에는 `io.github.newids.emailgroups`를 입력한다.
 - 디버그 빌드의 SHA-1은 다음 명령으로 확인한다.
 
   ```sh

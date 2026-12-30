@@ -45,13 +45,16 @@ dart run build_runner build
 
 ### 패키지 ID
 
-지금은 임시 값이다. 스토어에 올리기 전에 실제 값으로 바꿔야 하고, 바꾸면 Google Cloud의 OAuth 클라이언트도 새 값으로 다시 만들어야 한다.
+모든 플랫폼에서 `io.github.newids.emailgroups`를 쓴다. 스토어에 올린 뒤에는 바꿀 수 없다. Google Cloud의 OAuth 클라이언트도 이 값으로 만든다. Windows는 패키지 ID를 쓰지 않는다.
 
-| 플랫폼 | 현재 값 | 바꾸는 곳 |
-| --- | --- | --- |
-| Android | `com.example.email_groups` | `android/app/build.gradle.kts`의 `namespace`, `applicationId` |
-| iOS | `com.example.emailGroups` | Xcode의 Runner 대상 > Bundle Identifier |
-| macOS | `com.example.emailGroups` | `macos/Runner/Configs/AppInfo.xcconfig`의 `PRODUCT_BUNDLE_IDENTIFIER` |
+| 플랫폼 | 적힌 곳 |
+| --- | --- |
+| Android | `android/app/build.gradle.kts`의 `namespace`, `applicationId`와 `MainActivity.kt`의 패키지 이름 |
+| iOS | Xcode의 Runner 대상 > Bundle Identifier |
+| macOS | `macos/Runner/Configs/AppInfo.xcconfig`의 `PRODUCT_BUNDLE_IDENTIFIER` |
+| Linux | `linux/CMakeLists.txt`의 `APPLICATION_ID` |
+
+Linux와 macOS는 이 값으로 앱 데이터 폴더를 정하고, Windows는 `windows/runner/Runner.rc`의 회사 이름(`newids`)과 제품 이름으로 정한다. 값을 바꾸면 이전에 저장한 계정과 메일을 읽지 못한다.
 
 ### 버전
 
