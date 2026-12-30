@@ -1,0 +1,71 @@
+# Android 앱을 빌드하고 시험용 APK를 만든다.
+# 결과물은 실행 화면의 Artifacts에서 내려받는다.
+# APK는 실행할 때마다 새로 만들어지는 디버그 키로 서명한다. docs/BUILD.md의 Android 절 참고.
+name: Android build
+
+on:
+  pull_request:
+    # 문서만 바뀐 경우에는 돌리지 않는다.
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build APK
+        env:
+          # 저장소 Secrets에 값이 없으면 Google 로그인만 꺼진 빌드가 된다.
+          GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
+        run: >
+          flutter build apk --release
+          "--dart-define=GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
+
+      - name: Check package ID and permissions
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -E "^(package|minSdkVersion|sdkVersion|targetSdkVersion|uses-permission|launchable-activity)" badging.txt
+          grep -q "^package: name='io.github.newids.emailgroups'" badging.txt
+          grep -q "^launchable-activity: name='io.github.newids.emailgroups.MainActivity'" badging.txt
+          grep -q "uses-permission: name='android.permission.INTERNET'" badging.txt
+          "$tools/apksigner" verify --print-certs "$apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Check release signing
+        # 여기서만 쓰고 버리는 키로 key.properties 서명이 적용되는지 본다.
+        run: |
+          password=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore android/ci.jks -storetype PKCS12 \
+            -storepass "$password" -keyalg RSA -keysize 2048 -validity 2 \
+            -alias upload -dname "CN=signing-check"
+          printf 'storeFile=ci.jks\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' \
+            "$password" "$password" > android/key.properties
+          flutter build appbundle --release
+          keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | tee cert.txt
+          grep -q "CN=signing-check" cert.txt
