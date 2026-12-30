@@ -2,14 +2,14 @@
 
 Android, iOS, Linux, macOS, Windows에서 이 앱을 빌드하는 방법을 정리한 문서다. Google 로그인에 쓰는 클라이언트 ID를 발급받는 절차는 [GMAIL_SETUP.md](GMAIL_SETUP.md)에 있다.
 
-이 문서의 명령 가운데 실제로 실행해 확인한 것은 Linux 디버그 빌드, GitHub Actions에서 돌린 Windows·macOS 릴리스 빌드와 설치 파일 생성, 그리고 `flutter analyze`와 `flutter test`다. 나머지 플랫폼은 Flutter의 표준 절차를 이 프로젝트에 맞춰 적은 것이며, 아직 빌드해 보지 않았다.
+이 문서의 명령 가운데 실제로 실행해 확인한 것은 Linux 디버그 빌드, GitHub Actions에서 돌린 Windows·macOS 릴리스 빌드와 설치 파일 생성, Android 릴리스 빌드, iOS 서명 없는 빌드, 그리고 `flutter analyze`와 `flutter test`다. 휴대폰에 설치해 실행하는 것과 스토어에 올리는 것은 해 보지 못했고, Flutter의 표준 절차를 이 프로젝트에 맞춰 적었다.
 
 ## 현재 준비 상태
 
 | 플랫폼 | 프로젝트 폴더 | 빌드할 수 있는 컴퓨터 | 상태 |
 | --- | --- | --- | --- |
-| Android | `android/` | Linux, macOS, Windows | 폴더 있음, 빌드 미확인 |
-| iOS | `ios/` | macOS | 폴더 있음, 빌드 미확인 |
+| Android | `android/` | Linux, macOS, Windows | GitHub Actions에서 릴리스 APK와 App Bundle 빌드 확인, 설치와 실행은 미확인 |
+| iOS | `ios/` | macOS | GitHub Actions에서 서명 없는 릴리스 빌드 확인, 서명과 설치는 미확인 |
 | Linux | `linux/` | Linux | 디버그 빌드와 실행 확인 |
 | macOS | `macos/` | macOS | GitHub Actions에서 릴리스 빌드, 10초 실행, DMG 생성 확인. 화면 동작은 미확인 |
 | Windows | `windows/` | Windows | GitHub Actions에서 릴리스 빌드와 설치 파일 생성 확인, 실행은 미확인 |
@@ -94,7 +94,7 @@ flutter build appbundle --release --dart-define=GOOGLE_SERVER_CLIENT_ID=<웹 클
 
 ### 서명
 
-릴리스 빌드는 `android/key.properties`가 있으면 거기 적힌 키로 서명하고, 없으면 디버그 키로 서명하면서 경고를 낸다(`android/app/build.gradle.kts`). 디버그 키로 서명한 파일은 Play 스토어에 올릴 수 없다. 이 설정은 Android SDK가 없는 환경에서 작성해 실제 빌드로 확인하지 못했다.
+릴리스 빌드는 `android/key.properties`가 있으면 거기 적힌 키로 서명하고, 없으면 디버그 키로 서명하면서 경고를 낸다(`android/app/build.gradle.kts`). 디버그 키로 서명한 파일은 Play 스토어에 올릴 수 없다. 두 경우 모두 GitHub Actions 빌드에서 확인했다.
 
 키를 준비하는 순서는 다음과 같다.
 
@@ -122,6 +122,16 @@ Google 로그인은 서명 키의 SHA-1 지문으로 앱을 확인한다. 디버
 
 - 디버그 키와 업로드 키의 지문: `cd android && ./gradlew signingReport`
 - Play 앱 서명 키의 지문: Play Console의 앱 서명 화면
+
+### GitHub Actions에서 빌드하기
+
+`.github/workflows/android.yml`이 PR(문서만 바뀐 경우는 제외)과 수동 실행에서 돈다. 릴리스 APK를 빌드해 패키지 ID와 권한을 확인하고, 실행 중에만 쓰는 키로 App Bundle을 만들어 `key.properties` 서명이 적용되는지 본다.
+
+실행 화면의 Artifacts에서 `android-apk`를 내려받아 압축을 풀면 `app-release.apk`가 나온다. Android 7.0 이상에서 설치할 수 있다.
+
+- 실행할 때마다 다른 디버그 키로 서명하므로 이전 APK 위에 덮어 설치되지 않는다. 먼저 설치한 앱을 지우면 저장된 계정과 메일도 지워진다.
+- 같은 이유로 이 APK에서는 Google 로그인이 되지 않는다. Google은 서명 키의 지문으로 앱을 확인하는데 지문이 매번 달라진다. Google 로그인은 자기 컴퓨터에서 빌드해 확인한다.
+- 릴리스에는 올리지 않는다.
 
 ## iOS
 
