@@ -34,9 +34,9 @@ cd email-groups
 flutter pub get
 ```
 
-### 번들 ID 바꾸기
+### 번들 ID 확인하기
 
-지금 번들 ID `com.example.emailGroups`는 임시 값이다. 번들 ID는 전 세계에서 하나만 등록할 수 있어 이 값으로는 서명이 실패할 수 있으므로, 자기만의 값(예: `com.내도메인.emailGroups`)으로 먼저 바꾼다.
+번들 ID는 `io.github.newids.emailgroups`이다. 번들 ID는 전 세계에서 한 팀만 등록할 수 있다. 이 앱의 배포자와 다른 Apple 계정으로 서명할 때는 자기만의 값(예: `com.내도메인.emailgroups`)으로 바꾼다. 같은 값을 무료 계정(Personal Team)으로 먼저 등록하면 나중에 유료 계정으로 등록하지 못할 수 있으므로, 유료 계정으로 배포할 계획이면 무료 계정으로 시험할 때도 다른 값을 쓴다.
 
 1. `open ios/Runner.xcworkspace`로 Xcode를 연다.
 2. 왼쪽 목록에서 Runner 프로젝트를 누르고, TARGETS의 Runner를 고른다.

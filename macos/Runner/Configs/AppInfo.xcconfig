@@ -8,7 +8,7 @@
 PRODUCT_NAME = email_groups
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.example.emailGroups
+PRODUCT_BUNDLE_IDENTIFIER = io.github.newids.emailgroups
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 newids. All rights reserved.

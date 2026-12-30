@@ -1,4 +1,4 @@
-package com.example.email_groups
+package io.github.newids.emailgroups
 
 import io.flutter.embedding.android.FlutterActivity
 
