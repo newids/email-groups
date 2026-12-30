@@ -1,0 +1,4 @@
+// 이 파일을 GoogleAuth.xcconfig로 복사한 뒤 값을 바꾼다.
+// iOS 클라이언트 ID의 앞뒤를 뒤집은 값이다.
+// 클라이언트 ID가 1234-abcd.apps.googleusercontent.com이면 아래와 같다.
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.1234-abcd
