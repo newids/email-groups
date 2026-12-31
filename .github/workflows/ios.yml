@@ -32,11 +32,14 @@ jobs:
       - name: Build without signing
         run: flutter build ios --release --no-codesign
 
-      - name: Check the URL scheme
+      - name: Check the app name and URL scheme
         # Info.plist의 변수가 GoogleAuth.xcconfig의 값으로 바뀌었는지 본다.
         run: |
           plist=build/ios/iphoneos/Runner.app/Info.plist
           scheme=$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$plist")
           echo "$scheme"
           test "$scheme" = "com.googleusercontent.apps.1234-abcd"
+          name=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$plist")
+          echo "$name"
+          test "$name" = "메일 묶어보기"
           git status --short

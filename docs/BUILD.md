@@ -56,6 +56,10 @@ dart run build_runner build
 
 Linux와 macOS는 이 값으로 앱 데이터 폴더를 정하고, Windows는 `windows/runner/Runner.rc`의 회사 이름(`newids`)과 제품 이름으로 정한다. 값을 바꾸면 이전에 저장한 계정과 메일을 읽지 못한다.
 
+### 앱 이름
+
+홈 화면과 앱 목록에 보이는 이름은 모든 플랫폼에서 "메일 묶어보기"다. Android는 `android/app/src/main/AndroidManifest.xml`의 `android:label`, iOS는 `ios/Runner/Info.plist`의 `CFBundleDisplayName`과 `CFBundleName`에 적는다. 데스크톱은 [데스크톱 창 설정](#데스크톱-창-설정)에 있다.
+
 ### 버전
 
 `pubspec.yaml`의 `version: 0.1.0+1`에서 `+` 앞이 표시되는 버전, 뒤가 빌드 번호다. 스토어에 올릴 때마다 빌드 번호를 올린다.
@@ -125,7 +129,7 @@ Google 로그인은 서명 키의 SHA-1 지문으로 앱을 확인한다. 디버
 
 ### GitHub Actions에서 빌드하기
 
-`.github/workflows/android.yml`이 PR(문서만 바뀐 경우는 제외)과 수동 실행에서 돈다. 릴리스 APK를 빌드해 패키지 ID와 권한을 확인하고, 실행 중에만 쓰는 키로 App Bundle을 만들어 `key.properties` 서명이 적용되는지 본다.
+`.github/workflows/android.yml`이 PR(문서만 바뀐 경우는 제외)과 수동 실행에서 돈다. 릴리스 APK를 빌드해 앱 이름, 패키지 ID, 권한을 확인하고, 실행 중에만 쓰는 키로 App Bundle을 만들어 `key.properties` 서명이 적용되는지 본다.
 
 실행 화면의 Artifacts에서 `android-apk`를 내려받아 압축을 풀면 `app-release.apk`가 나온다. Android 7.0 이상에서 설치할 수 있다.
 

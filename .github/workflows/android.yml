@@ -40,13 +40,14 @@ jobs:
           flutter build apk --release
           "--dart-define=GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
 
-      - name: Check package ID and permissions
+      - name: Check name, package ID and permissions
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/aapt2" dump badging "$apk" > badging.txt
-          grep -E "^(package|minSdkVersion|sdkVersion|targetSdkVersion|uses-permission|launchable-activity)" badging.txt
+          grep -E "^(package|application-label:|minSdkVersion|sdkVersion|targetSdkVersion|uses-permission|launchable-activity)" badging.txt
           grep -q "^package: name='io.github.newids.emailgroups'" badging.txt
+          grep -q "^application-label:'메일 묶어보기'" badging.txt
           grep -q "^launchable-activity: name='io.github.newids.emailgroups.MainActivity'" badging.txt
           grep -q "uses-permission: name='android.permission.INTERNET'" badging.txt
           "$tools/apksigner" verify --print-certs "$apk"
